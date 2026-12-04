@@ -510,6 +510,7 @@
         .tf-due { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px; font-size: 0.68rem; font-weight: 600; background: var(--surface-2); color: var(--text-muted); font-variant-numeric: tabular-nums; }
         .tf-due.soon { background: var(--warning-light); color: var(--warn-ink); }
         .tf-due.over { background: var(--danger-light); color: var(--danger); }
+        .tf-due.done { background: var(--success-light); color: var(--success); }
         .card-progress-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
         .card-progress { flex: 1; height: 5px; margin-top: 0; background: var(--surface-2); }
         .card-progress:hover { height: 7px; }
@@ -1859,7 +1860,7 @@ let currentUser = {
                             <span class="tf-alert-project-bar" style="background:${escapeHtml(projectColor)}" aria-hidden="true"></span>
                             <span class="tf-alert-task-content">
                             <span class="tf-alert-task-title"><span class="tf-alert-priority">P${priority}</span><span>${escapeHtml(task.titre || 'Sans titre')}</span></span>
-                            <span class="tf-alert-task-meta"><span class="tf-alert-status">${statusLabel}</span>${dueText ? `<span class="tf-alert-due${overdue ? ' overdue' : ''}">Échéance : ${escapeHtml(dueText)}${overdue ? ' · en retard' : ''}</span>` : ''}</span>
+                            <span class="tf-alert-task-meta"><span class="tf-alert-status">${statusLabel}</span>${dueText && !TF.isTerminal(statusCfg, getEffectiveStatusValue(task)) ? `<span class="tf-alert-due${overdue ? ' overdue' : ''}">Échéance : ${escapeHtml(dueText)}${overdue ? ' · en retard' : ''}</span>` : ''}</span>
                             </span>
                         </button>`;
                     }).join('');
@@ -2367,9 +2368,9 @@ container.innerHTML = columns.map(col => `
                     const _d = new Date(_e); _d.setHours(0,0,0,0);
                     const _days = Math.round((_d - _t0) / 86400000);
                     const _done = TF.isTerminal(statusCfg, getEffectiveStatusValue(t));
-                    const _st = _done ? '' : _days < 0 ? 'over' : _days <= 2 ? 'soon' : '';
+                    const _st = _done ? 'done' : _days < 0 ? 'over' : _days <= 2 ? 'soon' : '';
                     const _MO = ['jan','fév','mar','avr','mai','juin','juil','aoû','sep','oct','nov','déc'];
-                    dueHtml = `<span class="tf-due ${_st}">${_d.getDate()} ${_MO[_d.getMonth()]}</span>`;
+                    dueHtml = `<span class="tf-due ${_st}"${_done ? ' title="Date prévue — tâche terminée"' : ''}>${_done ? '✓ ' : ''}${_d.getDate()} ${_MO[_d.getMonth()]}</span>`;
                 }
             }
             const children = showSubtasks && !isChild ? getChildren(t.id) : [];
