@@ -174,6 +174,22 @@ function go(id, taskId) {
     loadBar.classList.remove('loading');
     skeleton.classList.remove('visible');
     frame.classList.add('visible');
+    // Le Dashboard est de même origine : capter directement le clic dans son document
+    // évite de dépendre du relais postMessage pour ouvrir une tâche.
+    try {
+      const childDoc = frame.contentDocument;
+      if (childDoc) childDoc.addEventListener('click', function (event) {
+        const item = event.target && event.target.closest
+          ? event.target.closest('.upcoming-item[data-task-id]') : null;
+        if (!item || (event.target.closest && event.target.closest('.upcoming-done-btn'))) return;
+        const taskId = Number(item.dataset.taskId);
+        if (!Number.isInteger(taskId) || taskId <= 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        go('kanban', taskId);
+      }, true);
+    } catch (error) { console.warn('Taskflow: écoute des échéances indisponible', error); }
   };
   frame.src = urlFor(id, taskId);
 }
