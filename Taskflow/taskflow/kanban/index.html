@@ -2374,7 +2374,7 @@ container.innerHTML = columns.map(col => `
                 }
             }
             const children = showSubtasks && !isChild ? getChildren(t.id) : [];
-            return `<div class="task-card p${p} ${TF.isTerminal(statusCfg, getEffectiveStatusValue(t)) ? 'done' : ''} ${t.id === selectedTaskId ? 'selected' : ''}" data-id="${t.id}" style="border-left-color:${barColor}" onclick="handleTaskCardClick(event, ${t.id})">
+            return `<div class="task-card p${p} ${TF.isTerminal(statusCfg, getEffectiveStatusValue(t)) ? 'done' : ''} ${t.id === selectedTaskId ? 'selected' : ''}" data-id="${t.id}" style="border-left-color:${barColor}" title="Cliquer pour ouvrir la fiche de la tâche" onclick="handleTaskCardClick(event, ${t.id})">
                 <div class="card-header">
                     <span class="card-title">${isChild ? '↳ ' : ''}${escapeHtml(t.titre) || 'Sans titre'}${children.length ? `<span class="tf-hierarchy-count">${children.length}</span>` : ''}</span>
                     ${typeIcon ? `<span class="card-type">${typeIcon}</span>` : ''}
@@ -3266,7 +3266,12 @@ container.innerHTML = columns.map(col => `
             // En lecture seule, on ne tente pas de creer le schema (ecritures bloquees).
             if (!TF.isReadOnly()) { try { await ensureSchema(); } catch (e) { console.error('ensureSchema error (continuing):', e); showToast('Schéma: ' + (e?.message || e), 'error'); } }
             try { CRA_ACTIVE = (await grist.docApi.listTables()).includes('TimeEntries'); } catch (e) {}
-            try { await loadAllData(); await persistInitialProjectOrder(); } catch (e) { console.error('loadAllData error (continuing):', e); showToast('Chargement: ' + (e?.message || e), 'error'); }
+            try {
+                await loadAllData();
+                await persistInitialProjectOrder();
+                const _openTaskId = Number(new URLSearchParams(location.search).get('openTask'));
+                if (Number.isInteger(_openTaskId) && _openTaskId > 0) openTaskPanel(_openTaskId);
+            } catch (e) { console.error('loadAllData error (continuing):', e); showToast('Chargement: ' + (e?.message || e), 'error'); }
             try {
                 grist.onRecords(async () => await loadAllData());
                 grist.onRecord((rec) => { if (rec?.id && rec.id !== selectedTaskId) { selectedTaskId = rec.id; render(); } });
