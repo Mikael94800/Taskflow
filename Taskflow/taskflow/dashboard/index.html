@@ -28,11 +28,6 @@
         .header-filters { flex: 1; display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; overflow: hidden; min-width: 0; }
         .header-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
         .last-update { font-size: 0.71rem; color: var(--text-muted); white-space: nowrap; }
-        .scope-switch { display:inline-flex; align-items:center; gap:2px; padding:3px; border:1px solid var(--border); border-radius:8px; background:var(--bg); flex-shrink:0; }
-        .scope-switch button { border:0; border-radius:6px; padding:6px 9px; background:transparent; color:var(--text-muted); font-size:.74rem; font-weight:650; cursor:pointer; white-space:nowrap; }
-        .scope-switch button.active { background:var(--primary); color:#fff; box-shadow:0 1px 3px rgba(0,0,0,.12); }
-        .scope-switch button:disabled { opacity:.45; cursor:not-allowed; }
-        .scope-notice { margin:12px 0; padding:12px 14px; border:1px solid var(--warning); border-radius:9px; background:var(--warning-light); color:#854d0e; font-size:.84rem; }
 
         /* ── Boutons ── */
         .btn { padding: 6px 10px; border: 1px solid var(--border); background: var(--card-bg); border-radius: 6px; font-size: 0.77rem; cursor: pointer; transition: all 0.15s; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
@@ -318,10 +313,9 @@
             Dashboard
         </h1>
         <div class="header-right">
-            <div class="scope-switch" role="group" aria-label="Mode du tableau de bord">
-                <button type="button" id="scopeIndividualBtn" class="active" onclick="setDashboardMode('individual')">Individuel</button>
-                <button type="button" id="scopeTeamBtn" onclick="setDashboardMode('team')">Équipe</button>
-            </div>
+            <button class="btn" id="btnAllTeam" type="button" onclick="showAllTeam()" title="Afficher les tâches attribuées à tous les membres de l'équipe">
+                Toute l'équipe
+            </button>
             <span class="last-update" id="lastUpdate">--</span>
             <button class="btn" id="filterToggleBtn" onclick="toggleFilterPanel()">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="4" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="11" y1="18" x2="13" y2="18"/></svg>
@@ -361,7 +355,7 @@
 
     <!-- ── Filter panel ── -->
     <div class="filter-panel" id="filterPanel"></div>
-<div id="scopeNotice" class="scope-notice" style="display:none"></div>
+<div id="scopeNotice" class="scope-notice" style="display:none; margin:10px 16px; padding:10px 12px; border:1px solid var(--warning); border-radius:8px; background:var(--warning-light); color:#854d0e; font-size:.82rem"></div>
 
     <!-- ── Main grid ── -->
     <div class="main" id="main">
@@ -834,8 +828,8 @@ let isEditMode = false;
 let selectedCompId = null;
 let dashConfig = { layout: DEFAULT_LAYOUT.map(c => ({...c, config:{...c.config}})) };
 let filters = { periode: 'all', projets: [], assignes: [], statuts: [] };
-// Le mode est local à chaque navigateur : individuel par défaut, sans modifier les données Grist.
-let dashboardMode = localStorage.getItem('taskflow_dashboard_mode') === 'team' ? 'team' : 'individual';
+// Le filtre personnel est appliqué une seule fois après résolution de l'identité.
+let dashboardDefaultAssigneeApplied = false;
 let currentDashboardMemberId = null;
 let dashboardIdentityStatus = 'pending';
 let dashboardIdentityName = '';
@@ -844,28 +838,24 @@ const dashboardRefId = value => {
     const n = Number(value);
     return Number.isFinite(n) && n > 0 ? n : null;
 };
-function setDashboardMode(mode) {
-    if (mode !== 'individual' && mode !== 'team') return;
-    if (mode === 'individual' && currentDashboardMemberId == null) { render(); return; }
-    dashboardMode = mode;
-    localStorage.setItem('taskflow_dashboard_mode', mode);
-    filters.assignes = [];
+function showAllTeam() {
+    // Le raccourci retire uniquement le filtre d'assignation ; les autres filtres restent actifs.
+    // Sélectionne tous les membres de Team, y compris les membres inactifs ou rattachés directement à la Direction.
+    filters.assignes = team.map(member => String(member.id));
     render();
 }
-function renderDashboardMode() {
-    const individual = document.getElementById('scopeIndividualBtn');
-    const teamButton = document.getElementById('scopeTeamBtn');
-    if (individual) { individual.classList.toggle('active', dashboardMode === 'individual'); individual.disabled = currentDashboardMemberId == null && dashboardIdentityStatus !== 'pending'; }
-    if (teamButton) teamButton.classList.toggle('active', dashboardMode === 'team');
+function renderTeamShortcut() {
+    const button = document.getElementById('btnAllTeam');
+    const allTeamIds = team.map(member => String(member.id));
+    const wholeTeamSelected = allTeamIds.length > 0 && allTeamIds.every(id => filters.assignes.includes(id)) && filters.assignes.length === allTeamIds.length;
+    if (button) button.classList.toggle('active', wholeTeamSelected);
     const notice = document.getElementById('scopeNotice');
     if (!notice) return;
-    if (currentDashboardMemberId == null && dashboardIdentityStatus !== 'pending') {
-        notice.style.display = 'block';
-        notice.textContent = 'Identification individuelle non résolue : le tableau affiche la vue Équipe. Pour activer la vue Individuel, vérifiez que Taskflow_Identite contient une seule ligne visible pour votre compte, avec une référence Team valide.';
-    } else {
-        notice.style.display = 'none';
-        notice.textContent = '';
-    }
+    const identityUnavailable = currentDashboardMemberId == null && dashboardIdentityStatus !== 'pending';
+    notice.style.display = identityUnavailable ? 'block' : 'none';
+    notice.textContent = identityUnavailable
+        ? 'Votre compte n’a pas pu être associé à un membre de Team : le filtre personnel automatique n’a pas été appliqué. Vérifiez la ligne correspondante dans Taskflow_Identite.'
+        : '';
 }
 // WBS-04: par défaut compter uniquement les feuilles (pas les parents) pour éviter double-compte
 let leavesOnly = localStorage.getItem('taskflow_dashboard_leavesonly') !== '0';
@@ -945,17 +935,6 @@ function getPeriodStart(periode) {
 // ═══════════════════════════════════════════════════════════════════════════════
 function getFilteredTasks(compFilter, ignoreLeaves) {
     let ft = tasks;
-    // Un seul membre suffit à faire entrer une tâche dans le périmètre, y compris si elle est multi-affectée.
-    if (dashboardMode === 'individual') {
-        if (currentDashboardMemberId == null) return [];
-        ft = ft.filter(t => getAssigneesArray(t).some(a => dashboardRefId(a) === currentDashboardMemberId));
-    } else {
-        const teamIds = new Set(team.map(m => Number(m.id)).filter(Number.isFinite));
-        ft = ft.filter(t => getAssigneesArray(t).some(a => {
-            const id = dashboardRefId(a);
-            return id != null && teamIds.has(id);
-        }));
-    }
     // WBS-04: feuilles seulement par défaut — évite double-compte parent+enfants.
     // ignoreLeaves: la charge (#3) somme les charges PROPRES de toutes les tâches (parents inclus, coordination), une seule fois.
     if (leavesOnly && !ignoreLeaves) ft = ft.filter(t => !hasChildren(t));
@@ -1012,7 +991,7 @@ function renderFilterPanel() {
                 ${projects.filter(p=>p.actif!==false).map(p => `<span class="filter-check ${filters.projets.includes(String(p.id))?'active':''}" onclick="toggleFilterProjet(${p.id})"><span style="color:${p.couleur||'#6366f1'}">●</span> ${escapeHtml(p.nom)}</span>`).join('')}
             </div>
         </div>`;
-    const filterMembers = dashboardMode === 'individual' ? team.filter(m => Number(m.id) === currentDashboardMemberId) : team.filter(m => m.actif !== false);
+    const filterMembers = team;
     if (filterMembers.length) html += `
         <div class="filter-section">
             <div class="filter-section-label">Assigné</div>
@@ -1297,8 +1276,7 @@ function groupByField(ft, field) {
     if (field==='projet')   return projects.filter(p=>counts[String(p.id)]).map(p=>({ key:String(p.id), label:p.nom, count:counts[String(p.id)]||0, color:p.couleur||'#6366f1' }));
     if (field==='type')     return [['tache','Tâche','#3b82f6'],['jalon','Jalon','#f59e0b'],['reunion','Réunion','#10b981']].map(([k,l,c])=>({ key:k, label:l, count:counts[k]||0, color:c }));
     if (field==='assignee') {
-        const visibleTeam = dashboardMode === 'individual' ? team.filter(m => Number(m.id) === currentDashboardMemberId) : team;
-        return visibleTeam.filter(m=>counts[String(m.id)]).map(m=>({ key:String(m.id), label:(m.nom||'?').split(' ')[0], count:counts[String(m.id)]||0, color:m.couleur||'#4f46e5' }));
+        return team.filter(m=>counts[String(m.id)]).map(m=>({ key:String(m.id), label:(m.nom||'?').split(' ')[0], count:counts[String(m.id)]||0, color:m.couleur||'#4f46e5' }));
     }
     return [];
 }
@@ -1348,7 +1326,7 @@ function renderWorkload(comp, ft) {
         });
     });
     const maxActive = Math.max(...team.map(m=>(byAssignee[m.id]||{}).active||0), 1);
-    const members = dashboardMode === 'individual' ? team.filter(m => Number(m.id) === currentDashboardMemberId) : team.filter(m=>m.actif!==false);
+    const members = team;
     if (!members.length) return '<div class="empty-state"><div class="empty-text">Aucun membre actif</div></div>';
     return `<div class="workload-list">${members.map(m => {
         const d=byAssignee[m.id]||{total:0,active:0};
@@ -1561,7 +1539,7 @@ function renderDashSkeleton() {
     grid.innerHTML = html;
 }
 function render() {
-    renderDashboardMode();
+    renderTeamShortcut();
     renderGrid();
     renderFilterChips();
     if (filterPanelOpen) renderFilterPanel();
@@ -1663,10 +1641,11 @@ async function loadAllData() {
             dashboardIdentityName = '';
             console.warn('Dashboard identity unavailable:', identityError);
         }
-        // Si l'identité manque, bascule vers la vue équipe plutôt que d'afficher un tableau individuel vide.
-        if (dashboardMode === 'individual' && currentDashboardMemberId == null && dashboardIdentityStatus !== 'pending') {
-            dashboardMode = 'team';
-            localStorage.setItem('taskflow_dashboard_mode', 'team');
+        // Au premier chargement, le Dashboard se cale automatiquement sur le membre connecté.
+        // Ce réglage n'est pas réappliqué lors des actualisations suivantes : les choix manuels sont conservés.
+        if (!dashboardDefaultAssigneeApplied && currentDashboardMemberId != null) {
+            filters.assignes = [String(currentDashboardMemberId)];
+            dashboardDefaultAssigneeApplied = true;
         }
         rebuildChildrenCache();
         try { statusCfg = await TF.loadStatusConfig(grist, 'Tasks', 'statut', tasks.map(t => t && t.statut)); } catch (e) {}
