@@ -110,9 +110,11 @@ body { display: flex; flex-direction: column; background: var(--bg); }
 const LOCAL = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 const PROD  = 'https://mikael94800.github.io/Taskflow/Taskflow/taskflow/';
 // dev : tasks_app/<id>.html ; whiteboard est dans projects/whiteboard/. prod : taskflow/<id>/
-function urlFor(id) {
-  if (id === 'whiteboard') return (LOCAL ? 'http://localhost:3001/whiteboard/index.html' : PROD + 'whiteboard/') + '?shell=1';
-  return (LOCAL ? 'http://localhost:3001/tasks_app/' + id + '.html' : PROD + id + '/') + '?shell=1';
+function urlFor(id, taskId) {
+  const base = id === 'whiteboard'
+    ? (LOCAL ? 'http://localhost:3001/whiteboard/index.html' : PROD + 'whiteboard/')
+    : (LOCAL ? 'http://localhost:3001/tasks_app/' + id + '.html' : PROD + id + '/');
+  return base + '?shell=1' + (taskId ? '&openTask=' + encodeURIComponent(taskId) : '');
 }
 
 // ── Onglets (statiques) ──
@@ -139,6 +141,12 @@ let current = null;
 //   enfant -> Grist : on relaie PUIS stopImmediatePropagation, pour que l'API Grist du launcher
 //   (chargée juste après) n'intercepte pas l'appel enfant et n'injecte pas d'erreur (cassait le Plan).
 window.addEventListener('message', function (event) {
+  if (event.source === frame.contentWindow && event.data?.type === 'TASKFLOW_OPEN_TASK') {
+    const taskId = Number(event.data.taskId);
+    if (Number.isInteger(taskId) && taskId > 0) go('kanban', taskId);
+    event.stopImmediatePropagation();
+    return;
+  }
   if (event.source === frame.contentWindow) {
     window.parent.postMessage(event.data, '*');   // enfant -> Grist
     event.stopImmediatePropagation();
@@ -154,8 +162,8 @@ navbar.innerHTML = TABS.map(function (t) {
 navbar.querySelectorAll('.tab[data-id]').forEach(function (b) { b.onclick = function () { go(b.dataset.id); }; });
 
 // ── Navigation ──
-function go(id) {
-  if (id === current) return;
+function go(id, taskId) {
+  if (id === current && !taskId) return;
   current = id;
   navbar.querySelectorAll('.tab[data-id]').forEach(function (t) { t.classList.toggle('active', t.dataset.id === id); });
   frame.classList.remove('visible');
@@ -167,7 +175,7 @@ function go(id) {
     skeleton.classList.remove('visible');
     frame.classList.add('visible');
   };
-  frame.src = urlFor(id);
+  frame.src = urlFor(id, taskId);
 }
 
 // ── Init ── RELAIS PUR : pas d'API Grist dans le launcher (sinon elle intercepte et casse
