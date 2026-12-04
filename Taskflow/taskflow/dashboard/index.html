@@ -840,12 +840,15 @@ const dashboardRefId = value => {
 };
 function showAllTeam() {
     // Le raccourci retire uniquement le filtre d'assignation ; les autres filtres restent actifs.
-    filters.assignes = [];
+    // Sélectionne tous les membres de Team, y compris les membres inactifs ou rattachés directement à la Direction.
+    filters.assignes = team.map(member => String(member.id));
     render();
 }
 function renderTeamShortcut() {
     const button = document.getElementById('btnAllTeam');
-    if (button) button.classList.toggle('active', filters.assignes.length === 0);
+    const allTeamIds = team.map(member => String(member.id));
+    const wholeTeamSelected = allTeamIds.length > 0 && allTeamIds.every(id => filters.assignes.includes(id)) && filters.assignes.length === allTeamIds.length;
+    if (button) button.classList.toggle('active', wholeTeamSelected);
     const notice = document.getElementById('scopeNotice');
     if (!notice) return;
     const identityUnavailable = currentDashboardMemberId == null && dashboardIdentityStatus !== 'pending';
