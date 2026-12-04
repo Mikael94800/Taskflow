@@ -201,7 +201,8 @@ const S = {
   gran: 'semaine',   // granularite de la periode COURANTE (semaine/mois/trimestre, sans navigation)
   selId: null,           // 'e:<id>' ou 'p:<id>'
   collapsed: new Set(),
-  meUserId: null,        // userId Grist du connecte
+  meTeamId: null,        // id de la ligne Team correspondant a l'utilisateur connecte
+  entiteParentCol: 'parent', // colonne de rattachement détectée dans Entites
 };
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -326,7 +327,7 @@ function nodeRow(kind, id, nom, niveau, extra, charge, capacite, effectif, depth
   const key = kind + ':' + id;
   const hasKids = kind === 'e' && (childEntites(id).length || peopleOf(id).length);
   const isCol = S.collapsed.has(key);
-  const me = (kind === 'p' && S.meUserId != null && id === S.meUserId);
+  const me = (kind === 'p' && S.meTeamId != null && id === S.meTeamId);
   let right;
   if (S.measure === 'effectif') {
     right = '<div class="load"><span class="load-txt">' + (kind === 'e' ? (effectif + (effectif > 1 ? ' personnes' : ' personne')) : '') + '</span></div>';
@@ -417,11 +418,11 @@ async function applyAct(actions) {
     else console.warn('orgchart write:', msg);
   }
 }
-window.ocSaveE = async (id, f, v) => { const e = S.entites.find(x => x.id === id); if (e) e[f] = v; render(); await applyAct([['UpdateRecord', 'Entites', id, { [f]: v }]]); };
+window.ocSaveE = async (id, f, v) => { const e = S.entites.find(x => x.id === id); if (e) e[f] = v || null; render(); const col = f === 'parent' ? S.entiteParentCol : f; await applyAct([['UpdateRecord', 'Entites', id, { [col]: v || null }]]); };
 window.ocSaveP = async (id, f, v) => { const p = S.team.find(x => x.id === id); if (p) p[f] = v; if (f === 'capaciteHebdo') computeCharge(); render(); await applyAct([['UpdateRecord', 'Team', id, { [f]: v }]]); };
 window.ocAddSous = async (pid) => {
   if (S.alone) { const nid = Math.max(0, ...S.entites.map(e => e.id)) + 1; S.entites.push({ id: nid, nom: 'Nouvelle entite', niveau: 'equipe', parent: pid, chef: 0 }); S.selId = 'e:' + nid; render(); return; }
-  const r = await grist.docApi.applyUserActions([['AddRecord', 'Entites', null, { nom: 'Nouvelle entite', niveau: 'equipe', parent: pid }]]).catch(() => null);
+  const r = await grist.docApi.applyUserActions([['AddRecord', 'Entites', null, { nom: 'Nouvelle entite', niveau: 'equipe', [S.entiteParentCol]: pid }]]).catch(() => null);
   if (r) S.selId = 'e:' + r.retValues[0]; await loadGrist();
 };
 window.ocAddPers = async (eid) => {
@@ -446,7 +447,7 @@ function renderPanel() {
     html += '<div class="edit">'
       + '<input class="etitle" value="' + esc(e.nom) + '" onchange="ocSaveE(' + id + ',\'nom\',this.value)">'
       + erow('Niveau', '<select onchange="ocSaveE(' + id + ',\'niveau\',this.value)">' + nivOpts(e.niveau) + '</select>')
-      + erow('Parent', '<select onchange="ocSaveE(' + id + ',\'parent\',+this.value)">' + entOpts(e.parent, id) + '</select>')
+      + erow(S.entiteParentCol === 'domaine' ? 'Domaine' : 'Parent', '<select onchange="ocSaveE(' + id + ',\'parent\',+this.value)">' + entOpts(e.parent, id) + '</select>')
       + erow('Chef', '<select onchange="ocSaveE(' + id + ',\'chef\',+this.value)">' + teamOpts(e.chef, null) + '</select>')
       + '<div class="eact"><button onclick="ocAddSous(' + id + ')">+ Sous-entite</button><button onclick="ocAddPers(' + id + ')">+ Personne</button><button class="del" onclick="ocDelE(' + id + ')">Supprimer</button></div>'
       + '</div>';
@@ -502,15 +503,6 @@ const colObjToRows = (data) => {
   return data.id.map((_, i) => { const o = {}; for (const k in data) o[k] = data[k][i]; return o; });
 };
 
-async function getMyUserId() {
-  try {
-    const t = await grist.docApi.getAccessToken({ readOnly: true });
-    const p = (t.token || '').split('.');
-    if (p.length === 3) return JSON.parse(atob(p[1].replace(/-/g, '+').replace(/_/g, '/'))).userId || null;
-  } catch (e) {}
-  return null;
-}
-
 async function loadGrist() {
   const tables = await grist.docApi.listTables();
   // Team + Tasks + Projects (peuvent exister) ; Entites = annuaire (opt-in)
@@ -518,16 +510,20 @@ async function loadGrist() {
   const team = await fetch('Team') || [];
   const tasks = await fetch('Tasks') || [];
   S.projects = await fetch('Projects') || [];
-  const entites = await fetch('Entites');
+  const entitesRaw = tables.includes('Entites') ? await grist.docApi.fetchTable('Entites') : null;
+  const entites = colObjToRows(entitesRaw);
+  S.entiteParentCol = entitesRaw && Object.prototype.hasOwnProperty.call(entitesRaw, 'domaine') ? 'domaine' : 'parent';
 
   S.team = team.map(t => ({ id: t.id, nom: t.nom, email: t.email || '', role: t.role || '', entite: t.entite || null, responsable: t.responsable || null, capaciteHebdo: Number(t.capaciteHebdo) || 35 }));
   S.tasks = tasks;
-  S.entites = entites ? entites.map(e => ({ id: e.id, nom: e.nom, parent: e.parent || null, niveau: e.niveau || 'unite', chef: e.chef || null })) : [];
+  S.entites = entites.map(e => ({ id: e.id, nom: e.nom, parent: e[S.entiteParentCol] || null, niveau: e.niveau || 'unite', chef: e.chef || null }));
 
   S.entries = (await fetch('TimeEntries') || []).map(e => ({ membre: e.membre, date: e.date, heures: e.heures }));
   computeCharge();   // planifie (Tasks.charges) sur la periode
   computeRealise();  // reel (TimeEntries) sur la periode
-  S.meUserId = await getMyUserId();
+  const identityRows = await fetch('Taskflow_Identite');
+  const identityTeamRef = identityRows && identityRows.length === 1 ? identityRows[0].Team : null;
+  S.meTeamId = Array.isArray(identityTeamRef) ? (Number(identityTeamRef[1]) || null) : (Number(identityTeamRef) || null);
   S.gOk = true;
   render();
 }
