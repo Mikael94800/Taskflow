@@ -1424,7 +1424,7 @@ function renderUpcoming(comp, ft) {
         const p=getPriority(t);
         const proj=projects.find(x=>x.id===t.projet);
         const dc=days<0?'late':days===0?'today':'';
-        return `<div class="upcoming-item" onclick="selectTask(${t.id})">
+        return `<div class="upcoming-item" onclick="selectTask(${t.id})" title="Cliquer pour ouvrir la fiche de la tâche dans le Kanban" role="button" tabindex="0">
             <div class="upcoming-prio p${p}"></div>
             <div class="upcoming-date ${dc}"><div class="upcoming-date-day">${d.getDate()}</div><div class="upcoming-date-month">${MONTHS_SHORT[d.getMonth()]}</div></div>
             <div class="upcoming-info">
@@ -1661,6 +1661,12 @@ function toggleLeavesOnly() {
 }
 
 function selectTask(id) {
+    // Depuis le Dashboard hébergé dans le lanceur, ouvrir directement la fiche Kanban.
+    // En mode widget autonome, conserver la sélection de ligne Grist comme solution de repli.
+    if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'TASKFLOW_OPEN_TASK', taskId: Number(id) }, '*');
+        return;
+    }
     if (gristReady && grist.setSelectedRows) grist.setSelectedRows([id]);
 }
 
