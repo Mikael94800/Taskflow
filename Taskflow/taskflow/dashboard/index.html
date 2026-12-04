@@ -1663,7 +1663,7 @@ function toggleLeavesOnly() {
 function selectTask(id) {
     // Depuis le Dashboard hébergé dans le lanceur, ouvrir directement la fiche Kanban.
     // En mode widget autonome, conserver la sélection de ligne Grist comme solution de repli.
-    if (window.parent && window.parent !== window) {
+    if (new URLSearchParams(location.search).get('shell') === '1') {
         window.parent.postMessage({ type: 'TASKFLOW_OPEN_TASK', taskId: Number(id) }, '*');
         return;
     }
