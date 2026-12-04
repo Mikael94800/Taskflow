@@ -859,9 +859,9 @@ function renderDashboardMode() {
     if (teamButton) teamButton.classList.toggle('active', dashboardMode === 'team');
     const notice = document.getElementById('scopeNotice');
     if (!notice) return;
-    if (dashboardMode === 'individual' && currentDashboardMemberId == null && dashboardIdentityStatus !== 'pending') {
+    if (currentDashboardMemberId == null && dashboardIdentityStatus !== 'pending') {
         notice.style.display = 'block';
-        notice.textContent = 'La vue individuelle est indisponible : vérifiez que la table Taskflow_Identite contient une seule ligne visible pour votre compte, avec une référence Team valide. La vue Équipe reste accessible.';
+        notice.textContent = 'Identification individuelle non résolue : le tableau affiche la vue Équipe. Pour activer la vue Individuel, vérifiez que Taskflow_Identite contient une seule ligne visible pour votre compte, avec une référence Team valide.';
     } else {
         notice.style.display = 'none';
         notice.textContent = '';
