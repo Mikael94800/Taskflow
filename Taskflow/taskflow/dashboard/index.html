@@ -1470,7 +1470,7 @@ function renderList(comp, ft) {
     const today  = new Date(); today.setHours(0,0,0,0);
     let list = ft;
     if (preset==='overdue')   list = ft.filter(t=>{const d=gristToDate(t.dateEcheance);return d&&d<today&&!TF.isTerminal(statusCfg, getStatus(t));});
-    else if (preset==='today')     list = ft.filter(t=>{const d=gristToDate(t.dateEcheance);return d&&isSameDay(d,today);});
+    else if (preset==='today')     list = ft.filter(t=>{const d=gristToDate(t.dateEcheance);return d&&isSameDay(d,today)&&!TF.isTerminal(statusCfg, getStatus(t));});
     else if (preset==='upcoming')  list = ft.filter(t=>{const d=gristToDate(t.dateEcheance);const diff=d&&Math.ceil((d-today)/86400000);return diff!==null&&diff>=0&&diff<=14&&!TF.isTerminal(statusCfg, getStatus(t));});
     else if (preset==='inprogress')list = ft.filter(t=>getStatus(t)==='inprogress');
     if (!list.length) return '<div class="empty-state"><div class="empty-text">Aucune tâche</div></div>';
