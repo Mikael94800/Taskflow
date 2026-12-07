@@ -21,15 +21,24 @@ const TF = (function () {
      * l'utilisateur dans Grist). DEFAULT_STATUSES n'est qu'un repli.
      * --------------------------------------------------------------------- */
     const DEFAULT_STATUSES = [
-        { value: 'todo',       label: 'À faire',  fillColor: '#94a3b8', textColor: '#ffffff' },
-        { value: 'inprogress', label: 'En cours', fillColor: '#f59e0b', textColor: '#ffffff' },
-        { value: 'review',     label: 'En revue', fillColor: '#3b82f6', textColor: '#ffffff' },
-        { value: 'done',       label: 'Terminé',  fillColor: '#10b981', textColor: '#ffffff' }
+        { value: 'A faire', label: 'A faire', fillColor: '#94a3b8', textColor: '#ffffff' },
+        { value: 'En cours', label: 'En cours', fillColor: '#f59e0b', textColor: '#ffffff' },
+        { value: 'Archivé', label: 'Archivé', fillColor: '#64748b', textColor: '#ffffff' },
+        { value: 'Terminé', label: 'Terminé', fillColor: '#10b981', textColor: '#ffffff' }
     ];
     // Repli libelle + couleur pour les CODES par defaut. Permet d'afficher un libelle
     // FR (et la bonne couleur) meme quand la colonne Choice stocke le code brut
     // (todo/inprogress/...). Une valeur renommee par l'utilisateur garde SON libelle.
-    const DEFAULTS_BY_VALUE = {};
+    function normalizeStatusValue(value) {
+        const raw = String(value == null ? '' : value).trim();
+        const key = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[\s_-]+/g, '');
+        if (['todo', 'afaire'].includes(key)) return 'A faire';
+        if (['inprogress', 'encours'].includes(key)) return 'En cours';
+        if (['done', 'complete', 'completed', 'finished', 'termine', 'terminee'].includes(key)) return 'Terminé';
+        if (['archive', 'archived', 'archivee', 'archivedtask'].includes(key)) return 'Archivé';
+        return raw || 'A faire';
+    }
+const DEFAULTS_BY_VALUE = {};
     for (var _i = 0; _i < DEFAULT_STATUSES.length; _i++) DEFAULTS_BY_VALUE[DEFAULT_STATUSES[_i].value] = DEFAULT_STATUSES[_i];
 
     // Convertit un tableau Grist colonnaire en tableau d'objets lignes.
@@ -56,28 +65,19 @@ const TF = (function () {
 
     // Construit une config de statuts normalisee depuis une liste brute.
     function buildStatusConfig(list, source) {
-        const clean = (list || []).filter(s => s && s.value != null).map(s => {
-            const v = String(s.value);
-            const d = DEFAULTS_BY_VALUE[v];
-            const hasExplicitLabel = s.label != null && s.label !== '' && String(s.label) !== v;
-            return {
-                value: v,
-                label: hasExplicitLabel ? String(s.label) : (d ? d.label : v),
-                fillColor: s.fillColor || (d ? d.fillColor : '#94a3b8'),
-                textColor: s.textColor || (d ? d.textColor : '#ffffff')
-            };
+        const found = {};
+        for (const s of (list || [])) {
+            if (!s || s.value == null) continue;
+            const value = normalizeStatusValue(s.value);
+            if (DEFAULTS_BY_VALUE[value] && !found[value]) found[value] = s;
+        }
+        const final = DEFAULT_STATUSES.map(def => {
+            const match = found[def.value] || {};
+            return { value: def.value, label: def.label, fillColor: match.fillColor || def.fillColor, textColor: match.textColor || def.textColor };
         });
-        const final = clean.length ? clean : DEFAULT_STATUSES.slice();
         const byValue = {};
-        for (const s of final) byValue[s.value] = s;
-        return {
-            list: final,
-            byValue,
-            values: final.map(s => s.value),
-            terminalValue: final[final.length - 1].value, // convention "dernier = termine"
-            firstValue: final[0].value,
-            source: clean.length ? source : 'default'
-        };
+        for (const st of final) byValue[st.value] = st;
+        return { list: final, byValue, values: final.map(st => st.value), terminalValue: 'Terminé', firstValue: 'A faire', source: source || 'default' };
     }
 
     /* Lit les statuts (libelles + couleurs + ordre) depuis la colonne Choice
@@ -119,10 +119,12 @@ const TF = (function () {
     }
 
     function getStatus(cfg, value) {
-        if (cfg && cfg.byValue && cfg.byValue[value]) return cfg.byValue[value];
-        return { value: value, label: value || '', fillColor: '#94a3b8', textColor: '#ffffff' };
+        const normalized = normalizeStatusValue(value);
+        if (cfg && cfg.byValue && cfg.byValue[normalized]) return cfg.byValue[normalized];
+        return { value: normalized, label: normalized || '', fillColor: '#94a3b8', textColor: '#ffffff' };
     }
-    function isTerminal(cfg, value) { return !!cfg && value === cfg.terminalValue; }
+    function isTerminal(cfg, value) { return normalizeStatusValue(value) === 'Terminé'; }
+    function isArchived(cfg, value) { return normalizeStatusValue(value) === 'Archivé'; }
 
     /* Seme les options (choix + couleurs) sur une colonne Choice si elle n'en a
      * pas encore. Defensif. A appeler depuis ensureSchema apres creation.
@@ -136,12 +138,14 @@ const TF = (function () {
             if (!col) return;
             let opt = {};
             try { opt = JSON.parse(col.widgetOptions || '{}') || {}; } catch (e) { opt = {}; }
-            if (Array.isArray(opt.choices) && opt.choices.length) return; // deja configure : on respecte
-            const list = statuses && statuses.length ? statuses : DEFAULT_STATUSES;
+            const list = DEFAULT_STATUSES;
             const choiceOptions = {};
-            for (const s of list) choiceOptions[s.value] = { fillColor: s.fillColor, textColor: s.textColor };
-            const widgetOptions = JSON.stringify({ choices: list.map(s => s.value), choiceOptions: choiceOptions });
-            await grist.docApi.applyUserActions([['ModifyColumn', table, column, { widgetOptions: widgetOptions }]]);
+            for (const st of list) choiceOptions[st.value] = { fillColor: st.fillColor, textColor: st.textColor };
+            const nextChoices = list.map(st => st.value);
+            if (JSON.stringify(opt.choices || []) === JSON.stringify(nextChoices)) return;
+            opt.choices = nextChoices;
+            opt.choiceOptions = choiceOptions;
+            await grist.docApi.applyUserActions([['ModifyColumn', table, column, { widgetOptions: JSON.stringify(opt) }]]);
         } catch (e) { console.warn('TF.seedStatusChoices:', e && e.message); }
     }
 
@@ -362,6 +366,8 @@ const TF = (function () {
         buildStatusConfig: buildStatusConfig,
         getStatus: getStatus,
         isTerminal: isTerminal,
+        isArchived: isArchived,
+        normalizeStatusValue: normalizeStatusValue,
         seedStatusChoices: seedStatusChoices,
         setRefDisplayColumns: setRefDisplayColumns,
         parseCharges: parseCharges,
