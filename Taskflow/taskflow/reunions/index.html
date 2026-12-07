@@ -174,12 +174,12 @@ async function saveMeeting(){
  storeCurrentPointDraft();
  const actions=[['UpdateRecord','Reunion_Unite',m.id,{DateReunion:dateToGrist($('meetingDate').value),Description:$('meetingDescription').value,Statut:$('meetingStatus').value}]];
  for(const [pointId,fields] of pointDrafts.entries()){
-  const point=agenda.find(x=>x.id===pointId&&refId(x.Reunion)===selectedMeetingId);
+  const point=agenda.find(x=>x.id===pointId);
   if(!point)continue;
   if(!fields.Projet){toast('Choisis un projet pour le point n° '+(point.Ordre||'')+' avant l’enregistrement');return;}
   actions.push(['UpdateRecord','Reunion_OrdreDuJour',pointId,fields]);
  }
- try{await applyWithUndo(actions);pointDrafts.clear();dirtyScopes.clear();notifyDirty();toast('Réunion et points de l’ordre du jour enregistrés');await fetchAll();}
+ try{await applyWithUndo(actions);pointDrafts.clear();clearDirty('meeting');clearDirty('point');toast('Réunion et points de l’ordre du jour enregistrés');await fetchAll();}
  catch(e){toast('Enregistrement impossible : '+(e.message||e));}
 }
 async function addMeeting(){
