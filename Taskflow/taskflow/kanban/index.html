@@ -2086,16 +2086,18 @@ let currentUser = {
         }
         function getFilteredTasks() {
             return tasks.filter(t => {
-                // #9 filtre de niveau (orthogonal a la hierarchie) : Actions = feuilles, Syntheses = parents.
-                if (workLevel === 'actions') { if (hasChildren(t)) return false; }
-                else if (workLevel === 'parents') { if (!hasChildren(t)) return false; }
-                // V17: un Ref Grist vide peut être 0, null ou vide. Ne filtrer que les vraies références.
-                else if (!showSubtasks && hasParentRef(t)) return false;
+                const archived = TF.isArchived(statusCfg, getEffectiveStatusValue(t));
+                if (groupBy === 'archives') {
+                    if (!archived || !isRoot(t)) return false;
+                } else if (archived) return false;
+                if (groupBy !== 'archives') {
+                    if (workLevel === 'actions') { if (hasChildren(t)) return false; }
+                    else if (workLevel === 'parents') { if (!hasChildren(t)) return false; }
+                    else if (!showSubtasks && hasParentRef(t)) return false;
+                }
                 if (filters.project.length && !filters.project.some(v => Number(v) === Number(t.projet))) return false;
                 if (filters.priority.length && !filters.priority.includes(getPriority(t))) return false;
                 if (filters.assignee.length && !getAssignees(t).some(a => filters.assignee.some(v => Number(v) === Number(a)))) return false;
-                const archived = TF.isArchived(statusCfg, getEffectiveStatusValue(t));
-                if (groupBy === 'archives' ? (!archived || !isRoot(t)) : archived) return false;
                 if (groupBy !== 'archives' && filters.status.length && !filters.status.some(v => String(v) === String(getEffectiveStatusValue(t)))) return false;
                 if (searchQuery && !(t.titre||'').toLowerCase().includes(searchQuery)) return false;
                 return true;
@@ -2275,7 +2277,7 @@ container.innerHTML = columns.map(col => `
                 <div class="kanban-column ${groupBy === 'projet' && col.key !== 'none' ? 'project-column' : ''}" data-key="${col.key}">
                     <div class="column-header ${groupBy === 'projet' && col.key !== 'none' ? 'project-drag-handle' : ''}" ${groupBy === 'projet' && col.key !== 'none' ? 'title="Faire glisser pour déplacer le projet"' : ''}>
                         <span class="column-title">${col.icon || ''} <span class="project-title-text">${escapeHtml(col.label)}</span>${(groupBy === 'projet' && col.key !== 'none') ? (() => { const n = getPersonalAlertCountForProject(col.key); return n ? `<span class="tf-project-alert" title="${n} tâche(s) active(s) vous concernant">🔔 ${n}</span>` : ''; })() : ''} <span class="column-count">${col.tasks.length}</span></span>
-                        <button class="column-add ${groupBy === 'archives' ? 'hidden' : ''}" onclick="event.stopPropagation();openCreatePanelForColumn('${col.key}')" title="Ajouter">+</button>
+                        <button class="column-add" style="${groupBy === 'archives' ? 'display:none' : ''}" onclick="event.stopPropagation();openCreatePanelForColumn('${col.key}')" title="Ajouter">+</button>
                     </div>
                     <div class="column-body ${col.tasks.length ? '' : 'is-empty'}" id="col-${col.key}">${col.tasks.length ? col.tasks.map(t => renderCard(t)).join('') : renderEmptyColumn(col)}</div>
                 </div>
@@ -3274,13 +3276,13 @@ container.innerHTML = columns.map(col => `
             const data = panelState.editData;
             if (!data || panelState.isNew) return;
             const members = (data.assignees || []).map(id => team.find(m => Number(m.id) === Number(id))).filter(Boolean);
-            const emails = [...new Set(members.map(m => String(m.email || '').trim()).filter(e => /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(e)))];
+            const emails = [...new Set(members.map(m => String(m.email || '').trim()).filter(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)))];
             if (!emails.length) { showToast('Aucune adresse professionnelle valide pour les agents assignés', 'error'); return; }
             const project = projects.find(p => Number(p.id) === Number(data.projet));
             const status = TF.getStatus(statusCfg, data.statut).label || data.statut;
             const due = data.dateEcheance ? gristToDate(data.dateEcheance)?.toLocaleDateString('fr-FR') : 'Non définie';
             const start = data.dateDebut ? gristToDate(data.dateDebut)?.toLocaleDateString('fr-FR') : 'Non définie';
-            const body = ['Bonjour,', '', 'Une tâche qui vous est attribuée dans Taskflow a été créée ou mise à jour.', '', 'Tâche : ' + (data.titre || ''), 'Projet : ' + (project?.nom || 'Sans projet'), 'Statut : ' + status, 'Priorité : ' + (PRIORITY_LABELS[getPriority(data)] || ''), 'Date de début : ' + start, 'Échéance : ' + due, '', 'Description :', data.description || 'Aucune description renseignée.', '', 'Accéder à Taskflow :', 'https://mikael94800.github.io/Taskflow/', '', 'Cordialement'].join('\\n');
+            const body = ['Bonjour,', '', 'Une tâche qui vous est attribuée dans Taskflow a été créée ou mise à jour.', '', 'Tâche : ' + (data.titre || ''), 'Projet : ' + (project?.nom || 'Sans projet'), 'Statut : ' + status, 'Priorité : ' + (PRIORITY_LABELS[getPriority(data)] || ''), 'Date de début : ' + start, 'Échéance : ' + due, '', 'Description :', data.description || 'Aucune description renseignée.', '', 'Accéder à Taskflow :', 'https://mikael94800.github.io/Taskflow/', '', 'Cordialement'].join('\n');
             const subject = '[Taskflow] ' + (data.titre || 'Tâche');
             window.location.href = 'mailto:' + emails.map(encodeURIComponent).join(',') + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
         }
