@@ -835,6 +835,7 @@ body.task-only-mode #panelOverlay { display:none!important; }
                     <button class="btn active" onclick="setGroupBy('statut')" id="groupStatut">Statut</button>
                     <button class="btn" onclick="setGroupBy('priorite')" id="groupPriorite">Priorité</button>
                     <button class="btn" onclick="setGroupBy('projet')" id="groupProjet">Projet</button>
+                    <button class="btn" onclick="setGroupBy('archives')" id="groupArchives">Archivées</button>
                 </div>
             </div>
         </div>
@@ -951,7 +952,7 @@ body.task-only-mode #panelOverlay { display:none!important; }
         const TASKFLOW_SCHEMA = {
             Team: [{ id: 'nom', type: 'Text' }, { id: 'email', type: 'Text' }, { id: 'avatar', type: 'Text' }, { id: 'role', type: 'Choice' }, { id: 'actif', type: 'Bool' }, { id: 'couleur', type: 'Text' }],  // TEAM-01 (capaciteHebdo/indispos creees a la demande par le widget Plan)
             Projects: [{ id: 'nom', type: 'Text' }, { id: 'couleur', type: 'Text' }, { id: 'dateDebut', type: 'Date' }, { id: 'dateFin', type: 'Date' }, { id: 'responsable', type: 'Ref:Team' }, { id: 'actif', type: 'Bool' }, { id: 'ordre', type: 'Numeric' }],
-            Tasks: [{ id: 'titre', type: 'Text' }, { id: 'description', type: 'Text' }, { id: 'dateDebut', type: 'Date' }, { id: 'dateEcheance', type: 'Date' }, { id: 'priorite', type: 'Choice' }, { id: 'statut', type: 'Choice' }, { id: 'progression', type: 'Numeric' }, { id: 'projet', type: 'Ref:Projects' }, { id: 'assignees', type: 'RefList:Team' }, { id: 'type', type: 'Choice' }, { id: 'dependDe', type: 'RefList:Tasks' }, { id: 'tags', type: 'ChoiceList' }, { id: 'estimationH', type: 'Numeric' }, { id: 'tempsPasse', type: 'Numeric' }, { id: 'couleur', type: 'Text' }, { id: 'subtasks', type: 'Text' }, { id: 'parentTask', type: 'Ref:Tasks' }]  // WBS-01: parentTask (charges/dateCloture creees a la demande par le widget Plan)
+            Tasks: [{ id: 'titre', type: 'Text' }, { id: 'description', type: 'Text' }, { id: 'dateDebut', type: 'Date' }, { id: 'dateEcheance', type: 'Date' }, { id: 'priorite', type: 'Choice' }, { id: 'statut', type: 'Choice' }, { id: 'statutAvantArchivage', type: 'Text' }, { id: 'progression', type: 'Numeric' }, { id: 'projet', type: 'Ref:Projects' }, { id: 'assignees', type: 'RefList:Team' }, { id: 'type', type: 'Choice' }, { id: 'dependDe', type: 'RefList:Tasks' }, { id: 'tags', type: 'ChoiceList' }, { id: 'estimationH', type: 'Numeric' }, { id: 'tempsPasse', type: 'Numeric' }, { id: 'couleur', type: 'Text' }, { id: 'subtasks', type: 'Text' }, { id: 'parentTask', type: 'Ref:Tasks' }]  // WBS-01: parentTask (charges/dateCloture creees a la demande par le widget Plan)
         };
         const PRIORITY_LABELS = { 1: 'Critique', 2: 'Haute', 3: 'Moyenne', 4: 'Basse' };
         const PRIORITY_COLORS = { 1: '#e5484d', 2: '#f0982d', 3: '#4c7ef3', 4: '#8a97ab' };
@@ -965,388 +966,395 @@ body.task-only-mode #panelOverlay { display:none!important; }
         // MODULE COMMUN TASKFLOW (genere — voir projects/tasks_app/core/taskflow-core.js)
         // ═══════════════════════════════════════════════════════════════════════
         // <taskflow-core> -- GENERE par scripts/build-taskflow.js, NE PAS EDITER ICI
-        /* ============================================================================
-         * taskflow-core.js — Module commun aux widgets TaskFlow
-         * ----------------------------------------------------------------------------
-         * SOURCE UNIQUE. Inline dans chaque widget par scripts/build-taskflow.js entre
-         * les marqueurs de generation prevus a cet effet.
-         * NE PAS editer la copie inlinee dans les .html : editer CE fichier puis lancer
-         *   npm run build:taskflow
-         *
-         * Expose un objet `TF` (namespace) pour ne jamais entrer en collision avec les
-         * helpers locaux existants des widgets. Toutes les fonctions qui ecrivent dans
-         * Grist sont DEFENSIVES : en cas d'echec elles n'interrompent jamais le widget
-         * (au pire, comportement actuel inchange).
-         * ========================================================================== */
-        const TF = (function () {
-            'use strict';
+/* ============================================================================
+ * taskflow-core.js — Module commun aux widgets TaskFlow
+ * ----------------------------------------------------------------------------
+ * SOURCE UNIQUE. Inline dans chaque widget par scripts/build-taskflow.js entre
+ * les marqueurs de generation prevus a cet effet.
+ * NE PAS editer la copie inlinee dans les .html : editer CE fichier puis lancer
+ *   npm run build:taskflow
+ *
+ * Expose un objet `TF` (namespace) pour ne jamais entrer en collision avec les
+ * helpers locaux existants des widgets. Toutes les fonctions qui ecrivent dans
+ * Grist sont DEFENSIVES : en cas d'echec elles n'interrompent jamais le widget
+ * (au pire, comportement actuel inchange).
+ * ========================================================================== */
+const TF = (function () {
+    'use strict';
 
-            /* ----- Statuts ---------------------------------------------------------
-             * Convention : l'ORDRE fait foi. Le DERNIER statut de la liste est l'etat
-             * terminal ("termine") utilise par la logique de completion des widgets.
-             * Les statuts reels proviennent de la colonne Choice `statut` (editable par
-             * l'utilisateur dans Grist). DEFAULT_STATUSES n'est qu'un repli.
-             * --------------------------------------------------------------------- */
-            const DEFAULT_STATUSES = [
-                { value: 'todo',       label: 'À faire',  fillColor: '#94a3b8', textColor: '#ffffff' },
-                { value: 'inprogress', label: 'En cours', fillColor: '#f59e0b', textColor: '#ffffff' },
-                { value: 'done',       label: 'Terminé',  fillColor: '#10b981', textColor: '#ffffff' }
-            ];
-            // Repli libelle + couleur pour les CODES par defaut. Permet d'afficher un libelle
-            // FR (et la bonne couleur) meme quand la colonne Choice stocke le code brut
-            // (todo/inprogress/...). Une valeur renommee par l'utilisateur garde SON libelle.
-            const DEFAULTS_BY_VALUE = {};
-            for (var _i = 0; _i < DEFAULT_STATUSES.length; _i++) DEFAULTS_BY_VALUE[DEFAULT_STATUSES[_i].value] = DEFAULT_STATUSES[_i];
+    /* ----- Statuts ---------------------------------------------------------
+     * Convention : l'ORDRE fait foi. Le DERNIER statut de la liste est l'etat
+     * terminal ("termine") utilise par la logique de completion des widgets.
+     * Les statuts reels proviennent de la colonne Choice `statut` (editable par
+     * l'utilisateur dans Grist). DEFAULT_STATUSES n'est qu'un repli.
+     * --------------------------------------------------------------------- */
+    const DEFAULT_STATUSES = [
+        { value: 'A faire', label: 'A faire', fillColor: '#94a3b8', textColor: '#ffffff' },
+        { value: 'En cours', label: 'En cours', fillColor: '#f59e0b', textColor: '#ffffff' },
+        { value: 'Archivé', label: 'Archivé', fillColor: '#64748b', textColor: '#ffffff' },
+        { value: 'Terminé', label: 'Terminé', fillColor: '#10b981', textColor: '#ffffff' }
+    ];
+    // Repli libelle + couleur pour les CODES par defaut. Permet d'afficher un libelle
+    // FR (et la bonne couleur) meme quand la colonne Choice stocke le code brut
+    // (todo/inprogress/...). Une valeur renommee par l'utilisateur garde SON libelle.
+    function normalizeStatusValue(value) {
+        const raw = String(value == null ? '' : value).trim();
+        const key = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[\s_-]+/g, '');
+        if (['todo', 'afaire'].includes(key)) return 'A faire';
+        if (['inprogress', 'encours'].includes(key)) return 'En cours';
+        if (['done', 'complete', 'completed', 'finished', 'termine', 'terminee'].includes(key)) return 'Terminé';
+        if (['archive', 'archived', 'archivee', 'archivedtask'].includes(key)) return 'Archivé';
+        return raw || 'A faire';
+    }
+const DEFAULTS_BY_VALUE = {};
+    for (var _i = 0; _i < DEFAULT_STATUSES.length; _i++) DEFAULTS_BY_VALUE[DEFAULT_STATUSES[_i].value] = DEFAULT_STATUSES[_i];
 
-            // Convertit un tableau Grist colonnaire en tableau d'objets lignes.
-            function columnarToRows(data) {
-                if (!data || Array.isArray(data)) return data || [];
-                const cols = Object.keys(data);
-                if (!cols.length) return [];
-                const n = (data[cols[0]] && data[cols[0]].length) || 0;
-                const rows = [];
-                for (let i = 0; i < n; i++) {
-                    const rec = {};
-                    for (const k of cols) rec[k] = data[k][i];
-                    rows.push(rec);
-                }
-                return rows;
-            }
+    // Convertit un tableau Grist colonnaire en tableau d'objets lignes.
+    function columnarToRows(data) {
+        if (!data || Array.isArray(data)) return data || [];
+        const cols = Object.keys(data);
+        if (!cols.length) return [];
+        const n = (data[cols[0]] && data[cols[0]].length) || 0;
+        const rows = [];
+        for (let i = 0; i < n; i++) {
+            const rec = {};
+            for (const k of cols) rec[k] = data[k][i];
+            rows.push(rec);
+        }
+        return rows;
+    }
 
-            // Resout le rowId d'une table depuis son tableId via _grist_Tables.
-            async function tableRowId(grist, tableId) {
-                const meta = columnarToRows(await grist.docApi.fetchTable('_grist_Tables'));
-                const row = meta.find(r => r.tableId === tableId);
-                return row ? row.id : null;
-            }
+    // Resout le rowId d'une table depuis son tableId via _grist_Tables.
+    async function tableRowId(grist, tableId) {
+        const meta = columnarToRows(await grist.docApi.fetchTable('_grist_Tables'));
+        const row = meta.find(r => r.tableId === tableId);
+        return row ? row.id : null;
+    }
 
-            // Construit une config de statuts normalisee depuis une liste brute.
-            function buildStatusConfig(list, source) {
-                const clean = (list || []).filter(s => s && s.value != null).map(s => {
-                    const v = String(s.value);
-                    const d = DEFAULTS_BY_VALUE[v];
-                    const hasExplicitLabel = s.label != null && s.label !== '' && String(s.label) !== v;
-                    return {
-                        value: v,
-                        label: hasExplicitLabel ? String(s.label) : (d ? d.label : v),
-                        fillColor: s.fillColor || (d ? d.fillColor : '#94a3b8'),
-                        textColor: s.textColor || (d ? d.textColor : '#ffffff')
-                    };
-                });
-                const final = clean.length ? clean : DEFAULT_STATUSES.slice();
-                const byValue = {};
-                for (const s of final) byValue[s.value] = s;
-                return {
-                    list: final,
-                    byValue,
-                    values: final.map(s => s.value),
-                    terminalValue: final[final.length - 1].value, // convention "dernier = termine"
-                    firstValue: final[0].value,
-                    source: clean.length ? source : 'default'
-                };
-            }
+    // Construit une config de statuts normalisee depuis une liste brute.
+    function buildStatusConfig(list, source) {
+        const found = {};
+        for (const s of (list || [])) {
+            if (!s || s.value == null) continue;
+            const value = normalizeStatusValue(s.value);
+            if (DEFAULTS_BY_VALUE[value] && !found[value]) found[value] = s;
+        }
+        const final = DEFAULT_STATUSES.map(def => {
+            const match = found[def.value] || {};
+            return { value: def.value, label: def.label, fillColor: match.fillColor || def.fillColor, textColor: match.textColor || def.textColor };
+        });
+        const byValue = {};
+        for (const st of final) byValue[st.value] = st;
+        return { list: final, byValue, values: final.map(st => st.value), terminalValue: 'Terminé', firstValue: 'A faire', source: source || 'default' };
+    }
 
-            /* Lit les statuts (libelles + couleurs + ordre) depuis la colonne Choice
-             * indiquee, via les metadonnees Grist. Repli en cascade :
-             *   1. options de la colonne Choice (cas ideal)
-             *   2. valeurs distinctes presentes dans les donnees (colonne Text)
-             *   3. DEFAULT_STATUSES
-             * Ne jette jamais : retourne toujours une config exploitable.
-             */
-            async function loadStatusConfig(grist, table, column, distinctFallback) {
-                try {
-                    const tid = await tableRowId(grist, table);
-                    if (tid != null) {
-                        const cols = columnarToRows(await grist.docApi.fetchTable('_grist_Tables_column'));
-                        const col = cols.find(c => c.parentId === tid && c.colId === column);
-                        if (col && col.widgetOptions) {
-                            let opt = {};
-                            try { opt = JSON.parse(col.widgetOptions) || {}; } catch (e) { opt = {}; }
-                            const choices = Array.isArray(opt.choices) ? opt.choices : [];
-                            const co = opt.choiceOptions || {};
-                            if (choices.length) {
-                                return buildStatusConfig(choices.map(ch => ({
-                                    value: ch,
-                                    label: ch,
-                                    fillColor: co[ch] && co[ch].fillColor,
-                                    textColor: co[ch] && co[ch].textColor
-                                })), 'choice');
-                            }
-                        }
-                    }
-                } catch (e) { /* repli silencieux */ }
-
-                if (Array.isArray(distinctFallback) && distinctFallback.length) {
-                    const seen = [];
-                    for (const v of distinctFallback) { if (v != null && v !== '' && seen.indexOf(v) === -1) seen.push(v); }
-                    if (seen.length) return buildStatusConfig(seen.map(v => ({ value: v, label: v })), 'data');
-                }
-                return buildStatusConfig(DEFAULT_STATUSES.slice(), 'default');
-            }
-
-            function getStatus(cfg, value) {
-                if (cfg && cfg.byValue && cfg.byValue[value]) return cfg.byValue[value];
-                return { value: value, label: value || '', fillColor: '#94a3b8', textColor: '#ffffff' };
-            }
-            function isTerminal(cfg, value) { return !!cfg && value === cfg.terminalValue; }
-
-            /* Seme les options (choix + couleurs) sur une colonne Choice si elle n'en a
-             * pas encore. Defensif. A appeler depuis ensureSchema apres creation.
-             */
-            async function seedStatusChoices(grist, table, column, statuses) {
-                try {
-                    const tid = await tableRowId(grist, table);
-                    if (tid == null) return;
-                    const cols = columnarToRows(await grist.docApi.fetchTable('_grist_Tables_column'));
-                    const col = cols.find(c => c.parentId === tid && c.colId === column);
-                    if (!col) return;
+    /* Lit les statuts (libelles + couleurs + ordre) depuis la colonne Choice
+     * indiquee, via les metadonnees Grist. Repli en cascade :
+     *   1. options de la colonne Choice (cas ideal)
+     *   2. valeurs distinctes presentes dans les donnees (colonne Text)
+     *   3. DEFAULT_STATUSES
+     * Ne jette jamais : retourne toujours une config exploitable.
+     */
+    async function loadStatusConfig(grist, table, column, distinctFallback) {
+        try {
+            const tid = await tableRowId(grist, table);
+            if (tid != null) {
+                const cols = columnarToRows(await grist.docApi.fetchTable('_grist_Tables_column'));
+                const col = cols.find(c => c.parentId === tid && c.colId === column);
+                if (col && col.widgetOptions) {
                     let opt = {};
-                    try { opt = JSON.parse(col.widgetOptions || '{}') || {}; } catch (e) { opt = {}; }
-                    if (Array.isArray(opt.choices) && opt.choices.length) return; // deja configure : on respecte
-                    const list = statuses && statuses.length ? statuses : DEFAULT_STATUSES;
-                    const choiceOptions = {};
-                    for (const s of list) choiceOptions[s.value] = { fillColor: s.fillColor, textColor: s.textColor };
-                    const widgetOptions = JSON.stringify({ choices: list.map(s => s.value), choiceOptions: choiceOptions });
-                    await grist.docApi.applyUserActions([['ModifyColumn', table, column, { widgetOptions: widgetOptions }]]);
-                } catch (e) { console.warn('TF.seedStatusChoices:', e && e.message); }
-            }
-
-            /* ----- #2 : colonnes d'affichage des Ref (noms au lieu des IDs) ---------
-             * Pose le visibleCol + la display formula sur des colonnes Ref pour que les
-             * VUES NATIVES Grist affichent un libelle plutot que l'ID de ligne.
-             * specs : [{ table:'Tasks', column:'projet', visibleColId:'nom' }, ...]
-             * DEFENSIF : si Grist refuse une action, on log et on continue ; au pire
-             * l'affichage reste en IDs (comportement actuel), jamais de casse.
-             * --------------------------------------------------------------------- */
-            async function setRefDisplayColumns(grist, specs) {
-                if (!Array.isArray(specs) || !specs.length) return;
-                try {
-                    const tables = columnarToRows(await grist.docApi.fetchTable('_grist_Tables'));
-                    const cols = columnarToRows(await grist.docApi.fetchTable('_grist_Tables_column'));
-                    const tidOf = (tableId) => { const r = tables.find(t => t.tableId === tableId); return r ? r.id : null; };
-                    const colOf = (tableRow, colId) => cols.find(c => c.parentId === tableRow && c.colId === colId);
-
-                    const actions = [];
-                    for (const s of specs) {
-                        const srcTid = tidOf(s.table);
-                        if (srcTid == null) continue;
-                        const refCol = colOf(srcTid, s.column);
-                        if (!refCol) continue;
-                        // Table cible deduite du type "Ref:Target" / "RefList:Target".
-                        const m = /^(?:Ref|RefList):(.+)$/.exec(refCol.type || '');
-                        if (!m) continue;
-                        const targetTid = tidOf(m[1]);
-                        if (targetTid == null) continue;
-                        const visCol = colOf(targetTid, s.visibleColId);
-                        if (!visCol) continue;
-                        // Eviter de re-poser si deja correct.
-                        if (refCol.visibleCol === visCol.id) continue;
-                        actions.push(['SetDisplayFormula', s.table, null, refCol.id, '$' + s.column + '.' + s.visibleColId]);
-                        actions.push(['UpdateRecord', '_grist_Tables_column', refCol.id, { visibleCol: visCol.id }]);
+                    try { opt = JSON.parse(col.widgetOptions) || {}; } catch (e) { opt = {}; }
+                    const choices = Array.isArray(opt.choices) ? opt.choices : [];
+                    const co = opt.choiceOptions || {};
+                    if (choices.length) {
+                        return buildStatusConfig(choices.map(ch => ({
+                            value: ch,
+                            label: ch,
+                            fillColor: co[ch] && co[ch].fillColor,
+                            textColor: co[ch] && co[ch].textColor
+                        })), 'choice');
                     }
-                    if (actions.length) await grist.docApi.applyUserActions(actions);
-                } catch (e) { console.warn('TF.setRefDisplayColumns:', e && e.message); }
+                }
             }
+        } catch (e) { /* repli silencieux */ }
 
-            /* ----- #3 : plan de charge (heures par personne) ------------------------
-             * Stockage : colonne Text `charges` sur Tasks, JSON [{teamId, heures}].
-             * Parse defensif identique au pattern subtasks.
-             * --------------------------------------------------------------------- */
-            function parseCharges(v) {
-                try {
-                    const a = JSON.parse(v || '[]');
-                    if (!Array.isArray(a)) return [];
-                    return a.filter(x => x && x.teamId != null)
-                            .map(x => ({ teamId: Number(x.teamId), heures: Number(x.heures) || 0 }))
-                            .filter(x => !isNaN(x.teamId));
-                } catch (e) { return []; }
+        if (Array.isArray(distinctFallback) && distinctFallback.length) {
+            const seen = [];
+            for (const v of distinctFallback) { if (v != null && v !== '' && seen.indexOf(v) === -1) seen.push(v); }
+            if (seen.length) return buildStatusConfig(seen.map(v => ({ value: v, label: v })), 'data');
+        }
+        return buildStatusConfig(DEFAULT_STATUSES.slice(), 'default');
+    }
+
+    function getStatus(cfg, value) {
+        const normalized = normalizeStatusValue(value);
+        if (cfg && cfg.byValue && cfg.byValue[normalized]) return cfg.byValue[normalized];
+        return { value: normalized, label: normalized || '', fillColor: '#94a3b8', textColor: '#ffffff' };
+    }
+    function isTerminal(cfg, value) { return normalizeStatusValue(value) === 'Terminé'; }
+    function isArchived(cfg, value) { return normalizeStatusValue(value) === 'Archivé'; }
+
+    /* Seme les options (choix + couleurs) sur une colonne Choice si elle n'en a
+     * pas encore. Defensif. A appeler depuis ensureSchema apres creation.
+     */
+    async function seedStatusChoices(grist, table, column, statuses) {
+        try {
+            const tid = await tableRowId(grist, table);
+            if (tid == null) return;
+            const cols = columnarToRows(await grist.docApi.fetchTable('_grist_Tables_column'));
+            const col = cols.find(c => c.parentId === tid && c.colId === column);
+            if (!col) return;
+            let opt = {};
+            try { opt = JSON.parse(col.widgetOptions || '{}') || {}; } catch (e) { opt = {}; }
+            const list = DEFAULT_STATUSES;
+            const choiceOptions = {};
+            for (const st of list) choiceOptions[st.value] = { fillColor: st.fillColor, textColor: st.textColor };
+            const nextChoices = list.map(st => st.value);
+            if (JSON.stringify(opt.choices || []) === JSON.stringify(nextChoices)) return;
+            opt.choices = nextChoices;
+            opt.choiceOptions = choiceOptions;
+            await grist.docApi.applyUserActions([['ModifyColumn', table, column, { widgetOptions: JSON.stringify(opt) }]]);
+        } catch (e) { console.warn('TF.seedStatusChoices:', e && e.message); }
+    }
+
+    /* ----- #2 : colonnes d'affichage des Ref (noms au lieu des IDs) ---------
+     * Pose le visibleCol + la display formula sur des colonnes Ref pour que les
+     * VUES NATIVES Grist affichent un libelle plutot que l'ID de ligne.
+     * specs : [{ table:'Tasks', column:'projet', visibleColId:'nom' }, ...]
+     * DEFENSIF : si Grist refuse une action, on log et on continue ; au pire
+     * l'affichage reste en IDs (comportement actuel), jamais de casse.
+     * --------------------------------------------------------------------- */
+    async function setRefDisplayColumns(grist, specs) {
+        if (!Array.isArray(specs) || !specs.length) return;
+        try {
+            const tables = columnarToRows(await grist.docApi.fetchTable('_grist_Tables'));
+            const cols = columnarToRows(await grist.docApi.fetchTable('_grist_Tables_column'));
+            const tidOf = (tableId) => { const r = tables.find(t => t.tableId === tableId); return r ? r.id : null; };
+            const colOf = (tableRow, colId) => cols.find(c => c.parentId === tableRow && c.colId === colId);
+
+            const actions = [];
+            for (const s of specs) {
+                const srcTid = tidOf(s.table);
+                if (srcTid == null) continue;
+                const refCol = colOf(srcTid, s.column);
+                if (!refCol) continue;
+                // Table cible deduite du type "Ref:Target" / "RefList:Target".
+                const m = /^(?:Ref|RefList):(.+)$/.exec(refCol.type || '');
+                if (!m) continue;
+                const targetTid = tidOf(m[1]);
+                if (targetTid == null) continue;
+                const visCol = colOf(targetTid, s.visibleColId);
+                if (!visCol) continue;
+                // Eviter de re-poser si deja correct.
+                if (refCol.visibleCol === visCol.id) continue;
+                actions.push(['SetDisplayFormula', s.table, null, refCol.id, '$' + s.column + '.' + s.visibleColId]);
+                actions.push(['UpdateRecord', '_grist_Tables_column', refCol.id, { visibleCol: visCol.id }]);
             }
-            function chargesToJson(arr) {
-                return JSON.stringify((arr || [])
-                    .filter(x => x && x.teamId != null)
+            if (actions.length) await grist.docApi.applyUserActions(actions);
+        } catch (e) { console.warn('TF.setRefDisplayColumns:', e && e.message); }
+    }
+
+    /* ----- #3 : plan de charge (heures par personne) ------------------------
+     * Stockage : colonne Text `charges` sur Tasks, JSON [{teamId, heures}].
+     * Parse defensif identique au pattern subtasks.
+     * --------------------------------------------------------------------- */
+    function parseCharges(v) {
+        try {
+            const a = JSON.parse(v || '[]');
+            if (!Array.isArray(a)) return [];
+            return a.filter(x => x && x.teamId != null)
                     .map(x => ({ teamId: Number(x.teamId), heures: Number(x.heures) || 0 }))
-                    .filter(x => !isNaN(x.teamId)));
+                    .filter(x => !isNaN(x.teamId));
+        } catch (e) { return []; }
+    }
+    function chargesToJson(arr) {
+        return JSON.stringify((arr || [])
+            .filter(x => x && x.teamId != null)
+            .map(x => ({ teamId: Number(x.teamId), heures: Number(x.heures) || 0 }))
+            .filter(x => !isNaN(x.teamId)));
+    }
+    // Heures totales d'une tache (somme des charges par personne).
+    function chargeTotal(charges) { return parseCharges(typeof charges === 'string' ? charges : JSON.stringify(charges || [])).reduce((s, c) => s + c.heures, 0); }
+    // Agrege la charge par membre sur une liste de taches (chaque tache expose .charges).
+    function chargeByMember(tasks) {
+        const by = {};
+        for (const t of (tasks || [])) {
+            for (const c of parseCharges(t && t.charges)) {
+                by[c.teamId] = (by[c.teamId] || 0) + c.heures;
             }
-            // Heures totales d'une tache (somme des charges par personne).
-            function chargeTotal(charges) { return parseCharges(typeof charges === 'string' ? charges : JSON.stringify(charges || [])).reduce((s, c) => s + c.heures, 0); }
-            // Agrege la charge par membre sur une liste de taches (chaque tache expose .charges).
-            function chargeByMember(tasks) {
-                const by = {};
-                for (const t of (tasks || [])) {
-                    for (const c of parseCharges(t && t.charges)) {
-                        by[c.teamId] = (by[c.teamId] || 0) + c.heures;
-                    }
+        }
+        return by;
+    }
+
+    // Cle de periode : semaine ISO 'YYYY-Www' ou mois 'YYYY-MM'.
+    function periodKey(date, granularity) {
+        if (granularity === 'month') {
+            return date.getUTCFullYear() + '-' + String(date.getUTCMonth() + 1).padStart(2, '0');
+        }
+        const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+        const day = d.getUTCDay() || 7;
+        d.setUTCDate(d.getUTCDate() + 4 - day);
+        const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+        const week = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+        return d.getUTCFullYear() + '-W' + String(week).padStart(2, '0');
+    }
+
+    // #3 plan de charge temporel : etale les charges PROPRES de chaque tache sur sa
+    // duree (jours calendaires), agrege par personne et par periode.
+    // dateDebut/dateEcheance = timestamps Unix SECONDES (Grist). Tache sans dates ou
+    // sans charge = ignoree. Retourne { teamId: { periodKey: heures } }.
+    function chargeByMemberPeriod(tasks, granularity) {
+        const g = granularity === 'month' ? 'month' : 'week';
+        const out = {};
+        for (const t of (tasks || [])) {
+            const charges = parseCharges(t && t.charges);
+            if (!charges.length) continue;
+            const s = t.dateDebut, e = t.dateEcheance;
+            if (s == null || e == null) continue;
+            const day0 = Math.floor((s * 1000) / 86400000);
+            const day1 = Math.floor((e * 1000) / 86400000);
+            const nDays = Math.max(day1 - day0 + 1, 1);
+            for (const c of charges) {
+                const perDay = (Number(c.heures) || 0) / nDays;
+                if (!perDay) continue;
+                if (!out[c.teamId]) out[c.teamId] = {};
+                for (let dd = day0; dd <= day1; dd++) {
+                    const key = periodKey(new Date(dd * 86400000), g);
+                    out[c.teamId][key] = (out[c.teamId][key] || 0) + perDay;
                 }
-                return by;
             }
+        }
+        return out;
+    }
 
-            // Cle de periode : semaine ISO 'YYYY-Www' ou mois 'YYYY-MM'.
-            function periodKey(date, granularity) {
-                if (granularity === 'month') {
-                    return date.getUTCFullYear() + '-' + String(date.getUTCMonth() + 1).padStart(2, '0');
-                }
-                const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-                const day = d.getUTCDay() || 7;
-                d.setUTCDate(d.getUTCDate() + 4 - day);
-                const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-                const week = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
-                return d.getUTCFullYear() + '-W' + String(week).padStart(2, '0');
-            }
+    // Decale une date de n periodes (semaine = 7 jours, mois = 1 mois).
+    function shiftPeriods(date, granularity, n) {
+        const d = new Date(date.getTime());
+        if (granularity === 'month') d.setUTCMonth(d.getUTCMonth() + n);
+        else d.setUTCDate(d.getUTCDate() + n * 7);
+        return d;
+    }
 
-            // #3 plan de charge temporel : etale les charges PROPRES de chaque tache sur sa
-            // duree (jours calendaires), agrege par personne et par periode.
-            // dateDebut/dateEcheance = timestamps Unix SECONDES (Grist). Tache sans dates ou
-            // sans charge = ignoree. Retourne { teamId: { periodKey: heures } }.
-            function chargeByMemberPeriod(tasks, granularity) {
-                const g = granularity === 'month' ? 'month' : 'week';
-                const out = {};
-                for (const t of (tasks || [])) {
-                    const charges = parseCharges(t && t.charges);
-                    if (!charges.length) continue;
-                    const s = t.dateDebut, e = t.dateEcheance;
-                    if (s == null || e == null) continue;
-                    const day0 = Math.floor((s * 1000) / 86400000);
-                    const day1 = Math.floor((e * 1000) / 86400000);
-                    const nDays = Math.max(day1 - day0 + 1, 1);
-                    for (const c of charges) {
-                        const perDay = (Number(c.heures) || 0) / nDays;
-                        if (!perDay) continue;
-                        if (!out[c.teamId]) out[c.teamId] = {};
-                        for (let dd = day0; dd <= day1; dd++) {
-                            const key = periodKey(new Date(dd * 86400000), g);
-                            out[c.teamId][key] = (out[c.teamId][key] || 0) + perDay;
-                        }
-                    }
-                }
-                return out;
-            }
+    // Liste contigue de cles de periode (semaine ISO ou mois) a partir d'une date,
+    // alignee sur le debut de periode (lundi / 1er du mois). Inclut les periodes vides.
+    function periodRange(startDate, granularity, count) {
+        const g = granularity === 'month' ? 'month' : 'week';
+        let d = new Date(Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth(), startDate.getUTCDate()));
+        if (g === 'week') { const day = d.getUTCDay() || 7; d.setUTCDate(d.getUTCDate() - day + 1); }
+        else { d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)); }
+        const out = [];
+        for (let i = 0; i < count; i++) {
+            out.push(periodKey(d, g));
+            if (g === 'week') d.setUTCDate(d.getUTCDate() + 7);
+            else d.setUTCMonth(d.getUTCMonth() + 1);
+        }
+        return out;
+    }
 
-            // Decale une date de n periodes (semaine = 7 jours, mois = 1 mois).
-            function shiftPeriods(date, granularity, n) {
-                const d = new Date(date.getTime());
-                if (granularity === 'month') d.setUTCMonth(d.getUTCMonth() + n);
-                else d.setUTCDate(d.getUTCDate() + n * 7);
-                return d;
+    // chargeMatrix : generalise chargeByMemberPeriod. Etale les charges (via getCharges,
+    // defaut parseCharges) sur la duree, agrege par cle keyFn(t, charge) et periode.
+    function chargeMatrix(tasks, keyFn, granularity, getCharges, workdays) {
+        const g = granularity === 'month' ? 'month' : 'week';
+        const out = {};
+        for (const t of (tasks || [])) {
+            const charges = getCharges ? getCharges(t) : parseCharges(t && t.charges);
+            if (!charges.length || t.dateDebut == null || t.dateEcheance == null) continue;
+            const d0 = Math.floor((t.dateDebut * 1000) / 86400000), d1 = Math.floor((t.dateEcheance * 1000) / 86400000);
+            const days = [];
+            for (let dd = d0; dd <= d1; dd++) { if (workdays) { const wd = new Date(dd * 86400000).getUTCDay(); if (wd < 1 || wd > 5) continue; } days.push(dd); }
+            if (!days.length) days.push(d0);
+            for (const c of charges) {
+                const key = keyFn(t, c); if (key == null) continue;
+                const perDay = c.heures / days.length; if (!perDay) continue;
+                if (!out[key]) out[key] = {};
+                for (const dd of days) { const pk = periodKey(new Date(dd * 86400000), g); out[key][pk] = (out[key][pk] || 0) + perDay; }
             }
+        }
+        return out;
+    }
 
-            // Liste contigue de cles de periode (semaine ISO ou mois) a partir d'une date,
-            // alignee sur le debut de periode (lundi / 1er du mois). Inclut les periodes vides.
-            function periodRange(startDate, granularity, count) {
-                const g = granularity === 'month' ? 'month' : 'week';
-                let d = new Date(Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth(), startDate.getUTCDate()));
-                if (g === 'week') { const day = d.getUTCDay() || 7; d.setUTCDate(d.getUTCDate() - day + 1); }
-                else { d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)); }
-                const out = [];
-                for (let i = 0; i < count; i++) {
-                    out.push(periodKey(d, g));
-                    if (g === 'week') d.setUTCDate(d.getUTCDate() + 7);
-                    else d.setUTCMonth(d.getUTCMonth() + 1);
-                }
-                return out;
-            }
+    /* ----- #7 : respect des droits (ACL) ------------------------------------
+     * Deux niveaux : (a) acces document lecture seule -> Grist passe
+     * `readonly=true` dans l'URL de l'iframe ; (b) ACL au niveau ligne ->
+     * l'acces widget peut etre `full` mais une ecriture sur une ligne donnee
+     * est refusee par le serveur. safeApply absorbe ce refus proprement.
+     * --------------------------------------------------------------------- */
+    function _qp(name) { try { return new URLSearchParams(location.search).get(name); } catch (e) { return null; } }
+    // Vrai si Grist a ouvert le widget en lecture seule (acces doc restreint).
+    function isReadOnly() { return _qp('readonly') === 'true'; }
+    // Niveau d'acces accorde au widget : 'full' | 'read table' | 'none' (defaut 'full').
+    function accessLevel() { return _qp('access') || 'full'; }
+    // Detecte un message d'erreur Grist correspondant a un refus de droits.
+    function isAccessError(e) {
+        const msg = (e && (e.message || e.toString())) || '';
+        return /access denied|not allowed|permission|forbidden|read[- ]?only|cannot (modify|add|remove)|acl/i.test(msg);
+    }
+    // Applique des actions en absorbant un refus de droits.
+    // Retourne { ok:true } ou { ok:false, denied:bool, message }. Ne fait PAS d'UI
+    // (chaque widget affiche son propre toast et recharge pour annuler l'optimiste).
+    async function safeApply(grist, actions) {
+        if (isReadOnly()) return { ok: false, denied: true, message: 'Document en lecture seule' };
+        try { const r = await grist.docApi.applyUserActions(actions); return { ok: true, ret: r }; }
+        catch (e) { return { ok: false, denied: isAccessError(e), message: (e && (e.message || e.toString())) || 'Erreur' }; }
+    }
+    // Garde transverse : enrobe grist.docApi.applyUserActions une seule fois pour
+    // respecter les droits sur TOUS les sites d'ecriture sans les modifier un a un.
+    // - lecture seule -> bloque + opts.onReadOnly()
+    // - refus ACL au niveau ligne -> opts.onDenied(err) (le widget toast + recharge)
+    // Les erreurs continuent d'etre levees (les try/catch existants les absorbent).
+    function guardWrites(grist, opts) {
+        opts = opts || {};
+        if (!grist || !grist.docApi || grist.docApi._tfGuarded) return;
+        const raw = grist.docApi.applyUserActions.bind(grist.docApi);
+        grist.docApi._tfGuarded = true;
+        grist.docApi.applyUserActions = async function (actions) {
+            if (isReadOnly()) { try { opts.onReadOnly && opts.onReadOnly(); } catch (e) {} const err = new Error('Document en lecture seule'); err.tfReadOnly = true; throw err; }
+            try { return await raw(actions); }
+            catch (e) { if (isAccessError(e)) { try { opts.onDenied && opts.onDenied(e); } catch (e2) {} } throw e; }
+        };
+    }
+    // Bandeau "lecture seule" auto-contenu (aucun markup widget requis).
+    // Pousse le contenu vers le bas (padding-top sur body) pour NE PAS recouvrir l'en-tete du widget.
+    function readOnlyBanner() {
+        if (!isReadOnly() || (typeof document === 'undefined') || document.getElementById('tf-ro-banner')) return;
+        const b = document.createElement('div');
+        b.id = 'tf-ro-banner';
+        b.textContent = 'Lecture seule — vos droits ne permettent pas la modification';
+        b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#b45309;color:#fff;font:600 12px/1.4 system-ui,-apple-system,sans-serif;text-align:center;padding:6px 10px;letter-spacing:.2px;box-sizing:border-box';
+        document.body.appendChild(b);
+        const h = b.offsetHeight || 28;
+        const prev = parseFloat(getComputedStyle(document.body).paddingTop) || 0;
+        document.body.style.paddingTop = (prev + h) + 'px';
+    }
 
-            // chargeMatrix : generalise chargeByMemberPeriod. Etale les charges (via getCharges,
-            // defaut parseCharges) sur la duree, agrege par cle keyFn(t, charge) et periode.
-            function chargeMatrix(tasks, keyFn, granularity, getCharges, workdays) {
-                const g = granularity === 'month' ? 'month' : 'week';
-                const out = {};
-                for (const t of (tasks || [])) {
-                    const charges = getCharges ? getCharges(t) : parseCharges(t && t.charges);
-                    if (!charges.length || t.dateDebut == null || t.dateEcheance == null) continue;
-                    const d0 = Math.floor((t.dateDebut * 1000) / 86400000), d1 = Math.floor((t.dateEcheance * 1000) / 86400000);
-                    const days = [];
-                    for (let dd = d0; dd <= d1; dd++) { if (workdays) { const wd = new Date(dd * 86400000).getUTCDay(); if (wd < 1 || wd > 5) continue; } days.push(dd); }
-                    if (!days.length) days.push(d0);
-                    for (const c of charges) {
-                        const key = keyFn(t, c); if (key == null) continue;
-                        const perDay = c.heures / days.length; if (!perDay) continue;
-                        if (!out[key]) out[key] = {};
-                        for (const dd of days) { const pk = periodKey(new Date(dd * 86400000), g); out[key][pk] = (out[key][pk] || 0) + perDay; }
-                    }
-                }
-                return out;
-            }
-
-            /* ----- #7 : respect des droits (ACL) ------------------------------------
-             * Deux niveaux : (a) acces document lecture seule -> Grist passe
-             * `readonly=true` dans l'URL de l'iframe ; (b) ACL au niveau ligne ->
-             * l'acces widget peut etre `full` mais une ecriture sur une ligne donnee
-             * est refusee par le serveur. safeApply absorbe ce refus proprement.
-             * --------------------------------------------------------------------- */
-            function _qp(name) { try { return new URLSearchParams(location.search).get(name); } catch (e) { return null; } }
-            // Vrai si Grist a ouvert le widget en lecture seule (acces doc restreint).
-            function isReadOnly() { return _qp('readonly') === 'true'; }
-            // Niveau d'acces accorde au widget : 'full' | 'read table' | 'none' (defaut 'full').
-            function accessLevel() { return _qp('access') || 'full'; }
-            // Detecte un message d'erreur Grist correspondant a un refus de droits.
-            function isAccessError(e) {
-                const msg = (e && (e.message || e.toString())) || '';
-                return /access denied|not allowed|permission|forbidden|read[- ]?only|cannot (modify|add|remove)|acl/i.test(msg);
-            }
-            // Applique des actions en absorbant un refus de droits.
-            // Retourne { ok:true } ou { ok:false, denied:bool, message }. Ne fait PAS d'UI
-            // (chaque widget affiche son propre toast et recharge pour annuler l'optimiste).
-            async function safeApply(grist, actions) {
-                if (isReadOnly()) return { ok: false, denied: true, message: 'Document en lecture seule' };
-                try { const r = await grist.docApi.applyUserActions(actions); return { ok: true, ret: r }; }
-                catch (e) { return { ok: false, denied: isAccessError(e), message: (e && (e.message || e.toString())) || 'Erreur' }; }
-            }
-            // Garde transverse : enrobe grist.docApi.applyUserActions une seule fois pour
-            // respecter les droits sur TOUS les sites d'ecriture sans les modifier un a un.
-            // - lecture seule -> bloque + opts.onReadOnly()
-            // - refus ACL au niveau ligne -> opts.onDenied(err) (le widget toast + recharge)
-            // Les erreurs continuent d'etre levees (les try/catch existants les absorbent).
-            function guardWrites(grist, opts) {
-                opts = opts || {};
-                if (!grist || !grist.docApi || grist.docApi._tfGuarded) return;
-                const raw = grist.docApi.applyUserActions.bind(grist.docApi);
-                grist.docApi._tfGuarded = true;
-                grist.docApi.applyUserActions = async function (actions) {
-                    if (isReadOnly()) { try { opts.onReadOnly && opts.onReadOnly(); } catch (e) {} const err = new Error('Document en lecture seule'); err.tfReadOnly = true; throw err; }
-                    try { return await raw(actions); }
-                    catch (e) { if (isAccessError(e)) { try { opts.onDenied && opts.onDenied(e); } catch (e2) {} } throw e; }
-                };
-            }
-            // Bandeau "lecture seule" auto-contenu (aucun markup widget requis).
-            // Pousse le contenu vers le bas (padding-top sur body) pour NE PAS recouvrir l'en-tete du widget.
-            function readOnlyBanner() {
-                if (!isReadOnly() || (typeof document === 'undefined') || document.getElementById('tf-ro-banner')) return;
-                const b = document.createElement('div');
-                b.id = 'tf-ro-banner';
-                b.textContent = 'Lecture seule — vos droits ne permettent pas la modification';
-                b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#b45309;color:#fff;font:600 12px/1.4 system-ui,-apple-system,sans-serif;text-align:center;padding:6px 10px;letter-spacing:.2px;box-sizing:border-box';
-                document.body.appendChild(b);
-                const h = b.offsetHeight || 28;
-                const prev = parseFloat(getComputedStyle(document.body).paddingTop) || 0;
-                document.body.style.paddingTop = (prev + h) + 'px';
-            }
-
-            return {
-                DEFAULT_STATUSES: DEFAULT_STATUSES,
-                columnarToRows: columnarToRows,
-                loadStatusConfig: loadStatusConfig,
-                buildStatusConfig: buildStatusConfig,
-                getStatus: getStatus,
-                isTerminal: isTerminal,
-                seedStatusChoices: seedStatusChoices,
-                setRefDisplayColumns: setRefDisplayColumns,
-                parseCharges: parseCharges,
-                chargesToJson: chargesToJson,
-                chargeTotal: chargeTotal,
-                chargeByMember: chargeByMember,
-                periodKey: periodKey,
-                chargeByMemberPeriod: chargeByMemberPeriod,
-                shiftPeriods: shiftPeriods,
-                periodRange: periodRange,
-                chargeMatrix: chargeMatrix,
-                isReadOnly: isReadOnly,
-                accessLevel: accessLevel,
-                isAccessError: isAccessError,
-                safeApply: safeApply,
-                guardWrites: guardWrites,
-                readOnlyBanner: readOnlyBanner
-            };
-        })();
+    return {
+        DEFAULT_STATUSES: DEFAULT_STATUSES,
+        columnarToRows: columnarToRows,
+        loadStatusConfig: loadStatusConfig,
+        buildStatusConfig: buildStatusConfig,
+        getStatus: getStatus,
+        isTerminal: isTerminal,
+        isArchived: isArchived,
+        normalizeStatusValue: normalizeStatusValue,
+        seedStatusChoices: seedStatusChoices,
+        setRefDisplayColumns: setRefDisplayColumns,
+        parseCharges: parseCharges,
+        chargesToJson: chargesToJson,
+        chargeTotal: chargeTotal,
+        chargeByMember: chargeByMember,
+        periodKey: periodKey,
+        chargeByMemberPeriod: chargeByMemberPeriod,
+        shiftPeriods: shiftPeriods,
+        periodRange: periodRange,
+        chargeMatrix: chargeMatrix,
+        isReadOnly: isReadOnly,
+        accessLevel: accessLevel,
+        isAccessError: isAccessError,
+        safeApply: safeApply,
+        guardWrites: guardWrites,
+        readOnlyBanner: readOnlyBanner
+    };
+})();
         // </taskflow-core>
 
         // ═══════════════════════════════════════════════════════════════════════
@@ -1460,15 +1468,9 @@ let currentUser = {
 
         // V24/V25 : une seule nomenclature de statut côté Kanban. Les anciennes valeurs
         // anglaises restent acceptées dans Grist mais sont toujours traduites à l'écran.
-        function normalizeStatusValue(value) {
-            const v = String(value ?? '').trim().toLowerCase();
-            if (v === 'todo' || v === 'à faire' || v === 'a faire') return 'todo';
-            if (v === 'inprogress' || v === 'en cours' || v === 'review' || v === 'en revue') return 'inprogress';
-            if (v === 'done' || v === 'terminé' || v === 'termine') return 'done';
-            return 'todo';
-        }
+        function normalizeStatusValue(value) { return TF.normalizeStatusValue(value); }
         function getEffectiveStatusValue(task) {
-            if (!task) return 'todo';
+            if (!task) return 'A faire';
             let cur = task;
             const seen = new Set();
             let guard = 0;
@@ -1542,6 +1544,16 @@ let currentUser = {
                 const kids = getChildren(task.id);
                 if (kids.length) for (let i = kids.length - 1; i >= 0; i--) stack.unshift({ task: kids[i], depth: d + 1 });
             }
+        }
+        function getRootTask(task) {
+            let cur = task;
+            let guard = 0;
+            while (cur && hasParentRef(cur) && guard++ < 128) {
+                const parent = tasks.find(x => Number(x.id) === refId(cur.parentTask));
+                if (!parent) break;
+                cur = parent;
+            }
+            return cur || task;
         }
         function getAllDescendants(id, acc = [], visited = new Set()) {
             if (visited.has(id)) return acc;
@@ -1812,7 +1824,7 @@ let currentUser = {
         function isPersonalAlertTask(task) {
             if (!currentUser?.eligible || !task) return false;
             const status = getEffectiveStatusValue(task);
-            if (TF.isTerminal(statusCfg, status) || Number(task.progression || 0) >= 100) return false;
+            if (TF.isTerminal(statusCfg, status) || TF.isArchived(statusCfg, status) || Number(task.progression || 0) >= 100) return false;
 
             const myTeamIds = currentUser.teamIds || getCurrentUserTeamMembers().map(m => Number(m.id));
             return getAssignees(task).some(id => myTeamIds.includes(Number(id)));
@@ -2039,7 +2051,7 @@ let currentUser = {
             const prioHtml = [1,2,3,4].map(p => `<div class="filter-option" onclick="toggleFilterValue('priority', ${p})"><input type="checkbox" ${filters.priority.includes(p)?'checked':''}><span style="color:${PRIORITY_COLORS[p]}">●</span> ${PRIORITY_LABELS[p]}</div>`).join('');
             const team2 = team.filter(m => m.actif !== false);
             const assHtml = team2.length ? team2.map(m => `<div class="filter-option" onclick="toggleFilterValue('assignee', ${m.id})"><input type="checkbox" ${filters.assignee.includes(m.id)?'checked':''}>${escapeHtml(m.nom)}</div>`).join('') : '<div class="filter-option muted">Aucun membre</div>';
-            const statHtml = statusCfg.list.map(sc => `<div class="filter-option" data-status="${escapeHtml(sc.value)}" onclick="toggleFilterValue('status', this.dataset.status)"><input type="checkbox" ${filters.status.includes(sc.value)?'checked':''}><span style="color:${sc.fillColor}">●</span> ${escapeHtml(sc.label)}</div>`).join('');
+            const statHtml = statusCfg.list.filter(sc => !TF.isArchived(statusCfg, sc.value)).map(sc => `<div class="filter-option" data-status="${escapeHtml(sc.value)}" onclick="toggleFilterValue('status', this.dataset.status)"><input type="checkbox" ${filters.status.includes(sc.value)?'checked':''}><span style="color:${sc.fillColor}">●</span> ${escapeHtml(sc.label)}</div>`).join('');
             const total = filters.project.length + filters.priority.length + filters.assignee.length + filters.status.length;
             const menu = document.getElementById('filterAllMenu');
             if (menu) menu.innerHTML = grp('Projets', projHtml, true) + grp('Priorités', prioHtml) + grp('Assignés', assHtml) + grp('Statuts', statHtml) + (total ? '<div class="fm-foot"><span class="fm-clear" onclick="clearAllFilters()">Tout effacer</span></div>' : '');
@@ -2082,7 +2094,9 @@ let currentUser = {
                 if (filters.project.length && !filters.project.some(v => Number(v) === Number(t.projet))) return false;
                 if (filters.priority.length && !filters.priority.includes(getPriority(t))) return false;
                 if (filters.assignee.length && !getAssignees(t).some(a => filters.assignee.some(v => Number(v) === Number(a)))) return false;
-                if (filters.status.length && !filters.status.some(v => String(v) === String(getEffectiveStatusValue(t)))) return false;
+                const archived = TF.isArchived(statusCfg, getEffectiveStatusValue(t));
+                if (groupBy === 'archives' ? (!archived || !isRoot(t)) : archived) return false;
+                if (groupBy !== 'archives' && filters.status.length && !filters.status.some(v => String(v) === String(getEffectiveStatusValue(t)))) return false;
                 if (searchQuery && !(t.titre||'').toLowerCase().includes(searchQuery)) return false;
                 return true;
             });
@@ -2207,7 +2221,7 @@ let currentUser = {
         // ═══════════════════════════════════════════════════════════════════════
         function getNavigationTasks() {
             const ft = getFilteredTasks();
-            if (groupBy === 'projet') {
+            if (groupBy === 'projet' || groupBy === 'archives') {
                 return buildColumns(ft).flatMap(col => col.tasks);
             }
             return ft;
@@ -2261,7 +2275,7 @@ container.innerHTML = columns.map(col => `
                 <div class="kanban-column ${groupBy === 'projet' && col.key !== 'none' ? 'project-column' : ''}" data-key="${col.key}">
                     <div class="column-header ${groupBy === 'projet' && col.key !== 'none' ? 'project-drag-handle' : ''}" ${groupBy === 'projet' && col.key !== 'none' ? 'title="Faire glisser pour déplacer le projet"' : ''}>
                         <span class="column-title">${col.icon || ''} <span class="project-title-text">${escapeHtml(col.label)}</span>${(groupBy === 'projet' && col.key !== 'none') ? (() => { const n = getPersonalAlertCountForProject(col.key); return n ? `<span class="tf-project-alert" title="${n} tâche(s) active(s) vous concernant">🔔 ${n}</span>` : ''; })() : ''} <span class="column-count">${col.tasks.length}</span></span>
-                        <button class="column-add" onclick="event.stopPropagation();openCreatePanelForColumn('${col.key}')" title="Ajouter">+</button>
+                        <button class="column-add ${groupBy === 'archives' ? 'hidden' : ''}" onclick="event.stopPropagation();openCreatePanelForColumn('${col.key}')" title="Ajouter">+</button>
                     </div>
                     <div class="column-body ${col.tasks.length ? '' : 'is-empty'}" id="col-${col.key}">${col.tasks.length ? col.tasks.map(t => renderCard(t)).join('') : renderEmptyColumn(col)}</div>
                 </div>
@@ -2291,6 +2305,7 @@ container.innerHTML = columns.map(col => `
 
         function renderEmptyColumn(col) {
             const hasFilters = searchQuery || filters.project.length || filters.priority.length || filters.assignee.length || filters.status.length;
+            if (groupBy === 'archives' && !hasFilters) return '<div class="tf-empty"><span class="tf-empty-glyph">▣</span><div class="tf-empty-title">Aucune tâche archivée</div><div class="tf-empty-sub">Les tâches archivées apparaîtront ici.</div></div>';
             const inbox = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>';
             const search = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>';
             if (hasFilters) {
@@ -2325,10 +2340,12 @@ container.innerHTML = columns.map(col => `
         }
 
         function buildColumns(ft) {
-            if (groupBy === 'statut') {
+            if (groupBy === 'archives') {
+                return [{ key: 'archives', label: 'Archivées', icon: '▣', tasks: ft.filter(isRoot) }];
+            } else if (groupBy === 'statut') {
                 // Une carte = une tâche principale. Les enfants restent dans la carte.
                 const roots = ft.filter(isRoot);
-                return statusCfg.list.map(s => ({ key: s.value, label: s.label, icon: '', tasks: roots.filter(t => getEffectiveStatusValue(t) === s.value) }));
+                return statusCfg.list.filter(st => !TF.isArchived(statusCfg, st.value)).map(st => ({ key: st.value, label: st.label, icon: '', tasks: roots.filter(t => getEffectiveStatusValue(t) === st.value) }));
             } else if (groupBy === 'priorite') {
                 // La priorité reste indépendante : une sous-tâche peut donc avoir sa propre colonne.
                 return [1,2,3,4].map(p => ({ key: String(p), label: PRIORITY_LABELS[p], icon: '', tasks: ft.filter(t => getPriority(t) === p) }));
@@ -2345,7 +2362,7 @@ container.innerHTML = columns.map(col => `
         function renderSubtaskPreview(t, depth = 0) {
             const effectiveStatus = getEffectiveStatusValue(t);
             const done = TF.isTerminal(statusCfg, effectiveStatus) || Number(t.progression || 0) >= 100;
-            const stateClass = done ? 'done' : (effectiveStatus === 'inprogress' ? 'inprogress' : 'pending');
+            const stateClass = done ? 'done' : (effectiveStatus === 'En cours' ? 'inprogress' : 'pending');
             const stateLabel = done ? '✓ Terminée' : (stateClass === 'inprogress' ? 'En cours' : 'À venir');
             const prog = Math.max(0, Math.min(100, Number(t.progression || 0)));
             const d0 = t.dateDebut ? gristToDate(t.dateDebut) : null;
@@ -2490,7 +2507,7 @@ container.innerHTML = columns.map(col => `
             render();
         }
 
-        function openCreatePanel() { openCreatePanelForColumn(groupBy === 'statut' ? 'todo' : groupBy === 'priorite' ? '3' : projects.length ? String(projects[0].id) : 'none'); }
+        function openCreatePanel() { openCreatePanelForColumn(groupBy === 'statut' ? 'A faire' : groupBy === 'priorite' ? '3' : projects.length ? String(projects[0].id) : 'none'); }
 
         function openCreatePanelForColumn(colKey) {
             const today = new Date();
@@ -2501,7 +2518,7 @@ container.innerHTML = columns.map(col => `
 
             panelState = {
                 open: true, isNew: true, floating: false, taskId: null, taskIndex: -1, columnTasks: [], columnKey: colKey,
-                editData: { titre: '', description: '', type: 'tache', priorite: preset.priorite || '3', statut: preset.statut || 'todo', progression: 0, dateDebut: dateToGrist(today), dateEcheance: dateToGrist(addDays(today, 7)), projet: preset.projet !== undefined ? preset.projet : (projects.length > 0 ? projects[0].id : null), assignees: [], dependDe: [], tags: [], estimationH: null, tempsPasse: null, subtasks: [], couleur: null, parentTask: null, charges: [], recurrenceFreq: '', recurrenceStart: null, recurrenceEnd: null }
+                editData: { titre: '', description: '', type: 'tache', priorite: preset.priorite || '3', statut: preset.statut || 'A faire', progression: 0, dateDebut: dateToGrist(today), dateEcheance: dateToGrist(addDays(today, 7)), projet: preset.projet !== undefined ? preset.projet : (projects.length > 0 ? projects[0].id : null), assignees: [], dependDe: [], tags: [], estimationH: null, tempsPasse: null, subtasks: [], couleur: null, parentTask: null, charges: [], recurrenceFreq: '', recurrenceStart: null, recurrenceEnd: null }
             };
             renderPanelTask();
             openPanel();
@@ -2620,7 +2637,7 @@ container.innerHTML = columns.map(col => `
             updateField('parentTask', newParentId);
         }
 
-        function cloneTaskData(task) { return { titre: task.titre || '', description: task.description || '', type: task.type || 'tache', priorite: String(task.priorite || '3'), statut: getEffectiveStatusValue(task), progression: task.progression || 0, dateDebut: task.dateDebut, dateEcheance: task.dateEcheance, projet: task.projet || null, assignees: getAssignees(task), dependDe: getDependsOn(task), tags: getTags(task), estimationH: task.estimationH || null, tempsPasse: task.tempsPasse || null, subtasks: getSubtasks(task), couleur: task.couleur || null, parentTask: task.parentTask || null, charges: TF.parseCharges(task.charges), dateCloture: task.dateCloture || null, recurrenceFreq: task.recurrenceFreq || '', recurrenceStart: task.recurrenceStart || null, recurrenceEnd: task.recurrenceEnd || null }; }
+        function cloneTaskData(task) { return { titre: task.titre || '', description: task.description || '', type: task.type || 'tache', priorite: String(task.priorite || '3'), statut: getEffectiveStatusValue(task), statutAvantArchivage: task.statutAvantArchivage || null, progression: task.progression || 0, dateDebut: task.dateDebut, dateEcheance: task.dateEcheance, projet: task.projet || null, assignees: getAssignees(task), dependDe: getDependsOn(task), tags: getTags(task), estimationH: task.estimationH || null, tempsPasse: task.tempsPasse || null, subtasks: getSubtasks(task), couleur: task.couleur || null, parentTask: task.parentTask || null, charges: TF.parseCharges(task.charges), dateCloture: task.dateCloture || null, recurrenceFreq: task.recurrenceFreq || '', recurrenceStart: task.recurrenceStart || null, recurrenceEnd: task.recurrenceEnd || null }; }
         
         // FIX: Synchroniser editData vers le task local dans tasks[]
         function syncLocalTask() {
@@ -2633,6 +2650,7 @@ container.innerHTML = columns.map(col => `
             task.type = data.type;
             task.priorite = data.priorite;
             task.statut = data.statut;
+            task.statutAvantArchivage = data.statutAvantArchivage || null;
             task.progression = data.progression;
             task.dateDebut = data.dateDebut;
             task.dateEcheance = data.dateEcheance;
@@ -2923,7 +2941,7 @@ container.innerHTML = columns.map(col => `
 
             footer.innerHTML = panelState.isNew
                 ? `<div style="display:flex;gap:8px;width:100%"><button class="panel-btn" style="flex:0 0 auto;width:auto;padding:10px 16px;background:transparent;color:var(--text-muted);border:1px solid var(--border)" onclick="closePanel()">Annuler</button><button class="panel-btn success" onclick="createTask()" ${!data.titre?.trim() ? 'disabled' : ''} style="flex:1;width:auto">Créer la tâche</button></div>`
-                : `<div class="panel-footer-left"><button class="panel-btn danger" onclick="showDeleteConfirm()" style="width:auto;padding:10px 14px">Suppr.</button></div><div class="panel-footer-right"><div class="delete-confirm" id="deleteConfirm" style="display:none;position:fixed;bottom:60px;right:16px;background:#fef2f2;border:1px solid var(--danger);border-radius:8px;padding:10px;z-index:100"><span style="font-size:0.8rem;margin-right:8px">Supprimer ?</span><button class="panel-btn" style="width:auto;padding:6px 12px;font-size:0.75rem" onclick="hideDeleteConfirm()">Non</button><button class="panel-btn" style="width:auto;padding:6px 12px;font-size:0.75rem;background:var(--danger);margin-left:4px" onclick="confirmDelete()">Oui</button></div></div>`;
+                : `<div class='panel-footer-left'><button class='panel-btn' onclick='notifyAssignees()' style='width:auto;padding:10px 12px' title='Préparer un courriel aux agents assignés'>✉ Notifier</button><button class='panel-btn' onclick='toggleArchiveTask()' style='width:auto;padding:10px 12px'>${TF.isArchived(statusCfg, data.statut) ? "↩ Restaurer" : "Archiver"}</button><button class='panel-btn danger' onclick='showDeleteConfirm()' style='width:auto;padding:10px 12px'>Suppr.</button></div><div class='panel-footer-right'><div class="delete-confirm" id="deleteConfirm" style="display:none;position:fixed;bottom:60px;right:16px;background:#fef2f2;border:1px solid var(--danger);border-radius:8px;padding:10px;z-index:100"><span style="font-size:0.8rem;margin-right:8px">Supprimer ?</span><button class="panel-btn" style="width:auto;padding:6px 12px;font-size:0.75rem" onclick="hideDeleteConfirm()">Non</button><button class="panel-btn" style="width:auto;padding:6px 12px;font-size:0.75rem;background:var(--danger);margin-left:4px" onclick="confirmDelete()">Oui</button></div></div>`;
         }
 
         // ═══════════════════════════════════════════════════════════════════════
@@ -3049,7 +3067,7 @@ container.innerHTML = columns.map(col => `
             
             task.progression = clampedPercent;
             const effectiveStatus = getEffectiveStatusValue(task);
-            const nextOwnStatus = isRoot(task) && clampedPercent === 100 ? statusCfg.terminalValue : normalizeStatusValue(task.statut || 'todo');
+            const nextOwnStatus = isRoot(task) && clampedPercent === 100 ? statusCfg.terminalValue : normalizeStatusValue(task.statut || 'A faire');
             if (isRoot(task) && clampedPercent === 100) task.statut = nextOwnStatus;
             else if (hasParentRef(task)) task.statut = effectiveStatus;
 
@@ -3230,6 +3248,42 @@ container.innerHTML = columns.map(col => `
             }
         }
 
+        async function toggleArchiveTask() {
+            if (panelState.isNew || !panelState.taskId) return;
+            const selected = tasks.find(t => Number(t.id) === Number(panelState.taskId));
+            if (!selected) return;
+            const root = getRootTask(selected);
+            if (!root) return;
+            const related = [root, ...getAllDescendants(root.id)];
+            const restoring = TF.isArchived(statusCfg, root.statut);
+            const updates = related.map(t => {
+                if (restoring) return ['UpdateRecord', 'Tasks', t.id, pruneTaskRecord({ statut: normalizeStatusValue(t.statutAvantArchivage || 'A faire'), statutAvantArchivage: null })];
+                return ['UpdateRecord', 'Tasks', t.id, pruneTaskRecord({ statut: 'Archivé', statutAvantArchivage: normalizeStatusValue(t.statut || 'A faire') })];
+            });
+            try {
+                if (gristReady) await grist.docApi.applyUserActions(updates);
+                else related.forEach(t => { if (restoring) { t.statut = normalizeStatusValue(t.statutAvantArchivage || 'A faire'); t.statutAvantArchivage = null; } else { t.statutAvantArchivage = normalizeStatusValue(t.statut || 'A faire'); t.statut = 'Archivé'; } });
+                await loadAllData();
+                closePanel();
+                if (restoring) { setGroupBy('statut'); showToast('Tâche restaurée', 'success'); }
+                else { setGroupBy('archives'); openTaskPanel(root.id); showToast('Tâche archivée', 'success'); }
+            } catch (e) { console.error(e); showToast('Impossible de modifier l’archivage', 'error'); await loadAllData(); }
+        }
+
+        function notifyAssignees() {
+            const data = panelState.editData;
+            if (!data || panelState.isNew) return;
+            const members = (data.assignees || []).map(id => team.find(m => Number(m.id) === Number(id))).filter(Boolean);
+            const emails = [...new Set(members.map(m => String(m.email || '').trim()).filter(e => /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(e)))];
+            if (!emails.length) { showToast('Aucune adresse professionnelle valide pour les agents assignés', 'error'); return; }
+            const project = projects.find(p => Number(p.id) === Number(data.projet));
+            const status = TF.getStatus(statusCfg, data.statut).label || data.statut;
+            const due = data.dateEcheance ? gristToDate(data.dateEcheance)?.toLocaleDateString('fr-FR') : 'Non définie';
+            const start = data.dateDebut ? gristToDate(data.dateDebut)?.toLocaleDateString('fr-FR') : 'Non définie';
+            const body = ['Bonjour,', '', 'Une tâche qui vous est attribuée dans Taskflow a été créée ou mise à jour.', '', 'Tâche : ' + (data.titre || ''), 'Projet : ' + (project?.nom || 'Sans projet'), 'Statut : ' + status, 'Priorité : ' + (PRIORITY_LABELS[getPriority(data)] || ''), 'Date de début : ' + start, 'Échéance : ' + due, '', 'Description :', data.description || 'Aucune description renseignée.', '', 'Accéder à Taskflow :', 'https://mikael94800.github.io/Taskflow/', '', 'Cordialement'].join('\\n');
+            const subject = '[Taskflow] ' + (data.titre || 'Tâche');
+            window.location.href = 'mailto:' + emails.map(encodeURIComponent).join(',') + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+        }
         // ═══════════════════════════════════════════════════════════════════════
         // CRUD
         // ═══════════════════════════════════════════════════════════════════════
@@ -3241,7 +3295,7 @@ container.innerHTML = columns.map(col => `
             if (currentTask && hasParentRef(currentTask)) data.statut = getEffectiveStatusValue(currentTask);
             else data.statut = normalizeStatusValue(data.statut);
             syncLocalTask();
-            const record = { titre: data.titre, description: data.description, type: data.type, priorite: data.priorite, statut: data.statut, progression: data.progression, dateDebut: data.dateDebut, dateEcheance: data.dateEcheance, projet: data.projet, assignees: toGristRefList(data.assignees), dependDe: toGristRefList(data.dependDe), tags: toGristChoiceList(data.tags), estimationH: data.estimationH, tempsPasse: data.tempsPasse, subtasks: subtasksToJson(data.subtasks), couleur: data.couleur || null, parentTask: data.parentTask || null, charges: TF.chargesToJson((data.charges || []).filter(c => data.assignees.includes(c.teamId))), dateCloture: data.dateCloture || null, recurrenceFreq: data.recurrenceFreq || '', recurrenceStart: data.recurrenceStart || null, recurrenceEnd: data.recurrenceEnd || null };
+            const record = { titre: data.titre, description: data.description, type: data.type, priorite: data.priorite, statut: data.statut, statutAvantArchivage: data.statutAvantArchivage || null, progression: data.progression, dateDebut: data.dateDebut, dateEcheance: data.dateEcheance, projet: data.projet, assignees: toGristRefList(data.assignees), dependDe: toGristRefList(data.dependDe), tags: toGristChoiceList(data.tags), estimationH: data.estimationH, tempsPasse: data.tempsPasse, subtasks: subtasksToJson(data.subtasks), couleur: data.couleur || null, parentTask: data.parentTask || null, charges: TF.chargesToJson((data.charges || []).filter(c => data.assignees.includes(c.teamId))), dateCloture: data.dateCloture || null, recurrenceFreq: data.recurrenceFreq || '', recurrenceStart: data.recurrenceStart || null, recurrenceEnd: data.recurrenceEnd || null };
             try {
                 const actions = [['UpdateRecord', 'Tasks', panelState.taskId, pruneTaskRecord(record)]];
                 if (options.propagateStatus && currentTask && isRoot(currentTask)) {
@@ -3259,7 +3313,7 @@ container.innerHTML = columns.map(col => `
             const data = panelState.editData;
             if (!data || !data.titre?.trim()) { showToast('Titre requis', 'error'); return; }
             if (data.dateDebut && data.dateEcheance && data.dateDebut > data.dateEcheance) { showToast('La date de début ne peut pas dépasser la date de fin', 'error'); return; }
-            const record = { titre: data.titre, description: data.description || '', type: data.type || 'tache', priorite: data.priorite || '3', statut: normalizeStatusValue(data.statut || 'todo'), progression: data.progression || 0, dateDebut: data.dateDebut, dateEcheance: data.dateEcheance, projet: data.projet, assignees: toGristRefList(data.assignees), dependDe: toGristRefList(data.dependDe), tags: toGristChoiceList(data.tags), estimationH: data.estimationH, tempsPasse: data.tempsPasse, subtasks: subtasksToJson(data.subtasks), couleur: data.couleur || null, parentTask: data.parentTask || null, charges: TF.chargesToJson((data.charges || []).filter(c => data.assignees.includes(c.teamId))), dateCloture: data.dateCloture || null, recurrenceFreq: data.recurrenceFreq || '', recurrenceStart: data.recurrenceStart || null, recurrenceEnd: data.recurrenceEnd || null };
+            const record = { titre: data.titre, description: data.description || '', type: data.type || 'tache', priorite: data.priorite || '3', statut: normalizeStatusValue(data.statut || 'A faire'), statutAvantArchivage: null, progression: data.progression || 0, dateDebut: data.dateDebut, dateEcheance: data.dateEcheance, projet: data.projet, assignees: toGristRefList(data.assignees), dependDe: toGristRefList(data.dependDe), tags: toGristChoiceList(data.tags), estimationH: data.estimationH, tempsPasse: data.tempsPasse, subtasks: subtasksToJson(data.subtasks), couleur: data.couleur || null, parentTask: data.parentTask || null, charges: TF.chargesToJson((data.charges || []).filter(c => data.assignees.includes(c.teamId))), dateCloture: data.dateCloture || null, recurrenceFreq: data.recurrenceFreq || '', recurrenceStart: data.recurrenceStart || null, recurrenceEnd: data.recurrenceEnd || null };
             if (gristReady) {
                 try { await grist.docApi.applyUserActions([['AddRecord', 'Tasks', null, pruneTaskRecord(record)]]); await loadAllData(); const created = tasks.filter(t => t.titre === record.titre && !t.parentTask).sort((a,b)=>Number(b.id)-Number(a.id))[0]; if (created) await ensureRecurrenceChildren(created); await loadAllData(); showToast('Créée', 'success'); closePanel(); } catch (e) { showToast('Erreur création', 'error'); }
             } else { record.id = Date.now(); tasks.push(record); showToast('Créée', 'success'); render(); closePanel(); }
