@@ -43,6 +43,7 @@ const $=id=>document.getElementById(id);
 let meetings=[], agenda=[], projects=[], tasks=[], selectedMeetingId=null, selectedPointId=null, editingTaskId=null, gristReady=false, busy=false, showArchived=false;
 const undoStack=[];
 const dirtyScopes=new Set();
+const pointDrafts=new Map();
 let allowUnload=false;
 function notifyDirty(){try{window.parent.postMessage({type:'TASKFLOW_DIRTY_STATE',dirty:dirtyScopes.size>0},'*');}catch(_){}}
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -82,7 +83,8 @@ async function applyWithUndo(actions){
  return result;
 }
 async function undoLastAction(){if(!undoStack.length){toast('Aucune action à annuler');return;}try{const actions=undoStack.pop();await grist.docApi.applyUserActions(actions);await fetchAll();toast('Dernière action annulée');}catch(e){toast('Annulation impossible : '+(e.message||e));}}
-function markDirty(e){const id=e.target&&e.target.id;if(!id)return;let scope=null;if(['meetingDate','meetingDescription','meetingStatus'].includes(id))scope='meeting';else if(['pointProject','pointPreparation','pointExchanges','pointDecisions','pointStatus'].includes(id))scope='point';else if(['taskTitle','taskDescription','taskProject','taskParent','taskStatus','taskPriority','taskDue'].includes(id))scope='task';if(scope){dirtyScopes.add(scope);notifyDirty();}}
+function storeCurrentPointDraft(){if(!selectedPointId||!$('pointProject'))return;pointDrafts.set(selectedPointId,{Projet:refId($('pointProject').value),Preparation:$('pointPreparation').value,Echanges:$('pointExchanges').value,Decisions:$('pointDecisions').value,Statut:$('pointStatus').value});}
+function markDirty(e){const id=e.target&&e.target.id;if(!id)return;let scope=null;if(['meetingDate','meetingDescription','meetingStatus'].includes(id))scope='meeting';else if(['pointProject','pointPreparation','pointExchanges','pointDecisions','pointStatus'].includes(id)){scope='point';storeCurrentPointDraft();}else if(['taskTitle','taskDescription','taskProject','taskParent','taskStatus','taskPriority','taskDue'].includes(id))scope='task';if(scope){dirtyScopes.add(scope);notifyDirty();}}
 function clearDirty(scope){dirtyScopes.delete(scope);notifyDirty();}
 document.addEventListener('input',markDirty,true);document.addEventListener('change',markDirty,true);
 window.addEventListener('message',e=>{if(e.source!==window.parent)return;if(e.data&&e.data.type==='TASKFLOW_ALLOW_UNLOAD')allowUnload=true;});
@@ -130,7 +132,7 @@ function render(){
  '<div class="agenda-layout"><section class="agenda-list">'+agendaHtml+'</section>'+
  (p?renderPointEditor(p,projectOptions):'<section class="editor"><div class="no-items">Ajoute un point à l’ordre du jour pour commencer.</div></section>')+
  '</div>'+renderReport(m,points);
- $('main').querySelectorAll('[data-point]').forEach(el=>el.addEventListener('click',()=>{selectedPointId=Number(el.dataset.point);render();}));
+ $('main').querySelectorAll('[data-point]').forEach(el=>el.addEventListener('click',()=>{storeCurrentPointDraft();selectedPointId=Number(el.dataset.point);render();}));
  $('saveMeetingBtn').onclick=saveMeeting;
  $('addPointBtn').onclick=addPoint;
  if(p)wirePoint(p);
@@ -148,7 +150,7 @@ function renderPointEditor(p,projectOptions){
  '<div class="field wide"><label for="pointExchanges">Échanges / synthèse des discussions</label><textarea id="pointExchanges" rows="4">'+esc(p.Echanges||'')+'</textarea></div>'+
  '<div class="field wide"><label for="pointDecisions">Décisions prises</label><textarea id="pointDecisions" rows="3">'+esc(p.Decisions||'')+'</textarea></div>'+
  '<div class="field"><label for="pointStatus">État du point</label><select id="pointStatus"><option '+(p.Statut==='À traiter'?'selected':'')+'>À traiter</option><option '+(p.Statut==='Traité'?'selected':'')+'>Traité</option><option '+(p.Statut==='Reporté'?'selected':'')+'>Reporté</option></select></div></div>'+
- '<div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn primary small" id="savePointBtn">Enregistrer le point</button></div>'+
+ ''+
  '<div class="task-box"><div class="task-head"><h4>Tâches liées</h4><button class="btn small primary" id="newTaskBtn">＋ Créer une tâche</button></div>'+tasksHtml+
  '<div class="associate-row"><select id="associateTask"><option value="">Associer une tâche existante…</option>'+taskOptions+'</select><button class="btn small" id="associateBtn">Associer</button></div>'+
  '<div class="field" style="margin-top:12px"><label>Descriptions des tâches et de leurs tâches parentes (lecture seule, synchronisée depuis Tasks)</label><div class="linked-description">'+esc(p.DescriptionTaches||'')+'</div></div></div></section>';
@@ -169,7 +171,15 @@ function renderReport(m,points){
 }
 async function saveMeeting(){
  const m=meetings.find(x=>x.id===selectedMeetingId);if(!m)return;
- try{await applyWithUndo([['UpdateRecord','Reunion_Unite',m.id,{DateReunion:dateToGrist($('meetingDate').value),Description:$('meetingDescription').value,Statut:$('meetingStatus').value}]]);clearDirty('meeting');toast('Réunion enregistrée');await fetchAll();}
+ storeCurrentPointDraft();
+ const actions=[['UpdateRecord','Reunion_Unite',m.id,{DateReunion:dateToGrist($('meetingDate').value),Description:$('meetingDescription').value,Statut:$('meetingStatus').value}]];
+ for(const [pointId,fields] of pointDrafts.entries()){
+  const point=agenda.find(x=>x.id===pointId&&refId(x.Reunion)===selectedMeetingId);
+  if(!point)continue;
+  if(!fields.Projet){toast('Choisis un projet pour le point n° '+(point.Ordre||'')+' avant l’enregistrement');return;}
+  actions.push(['UpdateRecord','Reunion_OrdreDuJour',pointId,fields]);
+ }
+ try{await applyWithUndo(actions);pointDrafts.clear();dirtyScopes.clear();notifyDirty();toast('Réunion et points de l’ordre du jour enregistrés');await fetchAll();}
  catch(e){toast('Enregistrement impossible : '+(e.message||e));}
 }
 async function addMeeting(){
@@ -190,7 +200,6 @@ function wirePoint(p){
  $('pointProject').value=refId(p.Projet)||'';
  refreshAvailableTaskOptions(p);
  $('pointProject').addEventListener('change',()=>refreshAvailableTaskOptions(p));
- $('savePointBtn').onclick=()=>savePoint(p);
  $('deletePointBtn').onclick=()=>deletePoint(p);
  $('associateBtn').onclick=()=>associateTask(p);
  $('newTaskBtn').onclick=()=>openTaskModal(null,p);
