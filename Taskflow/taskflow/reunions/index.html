@@ -200,7 +200,7 @@ function openTaskModal(id,p){
  $('taskTitle').value=t?.titre||'';
  $('taskDescription').value=t?.description||'';
  $('taskProject').innerHTML='<option value="">— Aucun projet —</option>'+projects.map(x=>'<option value="'+x.id+'">'+esc(x.nom)+'</option>').join('');
- $('taskProject').value=refId(t?.projet)||refId(p?.Projet)||'';
+ $('taskProject').value=refId(t?.projet)||(p&&$('pointProject')?refId($('pointProject').value):null)||refId(p?.Projet)||'';
  $('taskParent').innerHTML='<option value="">— Aucune tâche parente —</option>'+tasks.filter(x=>x.id!==id).map(x=>'<option value="'+x.id+'">'+esc(x.titre||'Tâche sans titre')+'</option>').join('');
  $('taskParent').value=refId(t?.parentTask)||'';
  $('taskStatus').value=t?.statut||'A faire';
