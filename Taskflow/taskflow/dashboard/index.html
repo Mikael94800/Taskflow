@@ -539,11 +539,21 @@ const TF = (function () {
         const final = clean.length ? clean : DEFAULT_STATUSES.slice();
         const byValue = {};
         for (const s of final) byValue[s.value] = s;
+        // Dans le Dashboard, on identifie d'abord explicitement le statut terminal.
+        // Cela évite de dépendre de l'ordre des choix Grist (qui peut être réorganisé).
+        const normalizeStatus = v => String(v == null ? '' : v)
+            .normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().trim();
+        const terminalNames = ['done', 'complete', 'completed', 'finished', 'termine', 'terminee'];
+        const explicitTerminal = final.find(s =>
+            terminalNames.includes(normalizeStatus(s.value)) ||
+            terminalNames.includes(normalizeStatus(s.label))
+        );
+        const terminal = explicitTerminal || final[final.length - 1];
         return {
             list: final,
             byValue,
             values: final.map(s => s.value),
-            terminalValue: final[final.length - 1].value, // convention "dernier = termine"
+            terminalValue: terminal.value,
             firstValue: final[0].value,
             source: clean.length ? source : 'default'
         };
@@ -1736,14 +1746,64 @@ document.addEventListener('keydown', function (event) {
     }
 });
 
+// Historique local au Dashboard uniquement : Ctrl+Z ne touche jamais aux actions du Kanban.
+const dashboardUndoStack = [];
+let dashboardUndoBusy = false;
+
 async function markDone(taskId, event) {
     event.stopPropagation();
-    if (!gristReady) return;
+    if (!gristReady || dashboardUndoBusy) return;
+    const previous = tasks.find(t => Number(t.id) === Number(taskId));
+    if (!previous) return;
+    const before = {
+        taskId: Number(taskId),
+        previousStatus: previous.statut == null ? null : previous.statut,
+        previousProgression: previous.progression == null ? null : previous.progression,
+        expectedStatus: statusCfg.terminalValue,
+        expectedProgression: 100
+    };
+    dashboardUndoBusy = true;
     try {
         await grist.docApi.applyUserActions([['UpdateRecord', 'Tasks', taskId, { statut: statusCfg.terminalValue, progression: 100 }]]);
+        dashboardUndoStack.push(before);
         await loadAllData();
     } catch(e) { console.error(e); }
+    finally { dashboardUndoBusy = false; }
 }
+
+async function undoDashboardAction() {
+    if (!gristReady || dashboardUndoBusy || !dashboardUndoStack.length) return;
+    const entry = dashboardUndoStack.pop();
+    const current = tasks.find(t => Number(t.id) === entry.taskId);
+    // Ne pas écraser une modification ultérieure faite ailleurs que dans le Dashboard.
+    if (!current || current.statut !== entry.expectedStatus || Number(current.progression || 0) !== entry.expectedProgression) {
+        dashboardUndoStack.length = 0;
+        console.warn('Annulation ignorée : la tâche a été modifiée depuis le clic sur ✓.');
+        return;
+    }
+    dashboardUndoBusy = true;
+    try {
+        await grist.docApi.applyUserActions([['UpdateRecord', 'Tasks', entry.taskId, {
+            statut: entry.previousStatus,
+            progression: entry.previousProgression
+        }]]);
+        await loadAllData();
+    } catch(e) {
+        dashboardUndoStack.push(entry);
+        console.error(e);
+    } finally { dashboardUndoBusy = false; }
+}
+
+document.addEventListener('keydown', function (event) {
+    const key = String(event.key || '').toLowerCase();
+    if (!(event.ctrlKey || event.metaKey) || key !== 'z' || event.shiftKey || event.altKey) return;
+    const target = event.target;
+    if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName || ''))) return;
+    if (document.getElementById('taskModalOverlay')?.classList.contains('open')) return;
+    if (!dashboardUndoStack.length) return;
+    event.preventDefault();
+    undoDashboardAction();
+});
 
 document.addEventListener('click', e => {
     if (!document.getElementById('exportDropdown')?.contains(e.target))
