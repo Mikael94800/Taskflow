@@ -17,6 +17,14 @@
   --border: #e2e8f0;
   --shadow: 0 1px 3px rgba(0,0,0,.08);
 }
+.confirm-backdrop{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.42);z-index:500}
+.confirm-backdrop.open{display:flex}
+.confirm-dialog{width:min(420px,100%);background:var(--card-bg);color:var(--text);border:1px solid var(--border);border-radius:14px;padding:22px;box-shadow:0 18px 55px rgba(0,0,0,.24)}
+.confirm-dialog h2{font-size:17px;margin:0 0 10px}
+.confirm-dialog p{font-size:14px;line-height:1.5;color:var(--text-muted);margin:0}
+.confirm-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:22px}
+.confirm-actions button{border:1px solid var(--border);border-radius:8px;padding:9px 14px;font:inherit;font-weight:650;cursor:pointer;background:var(--card-bg);color:var(--text)}
+.confirm-actions .leave{background:var(--primary);border-color:var(--primary);color:#fff}
 /* Dark mode auto (aligné sur les widgets) */
 @media (prefers-color-scheme: dark) {
   :root {
@@ -116,12 +124,13 @@ body { display: flex; flex-direction: column; background: var(--bg); }
 <nav class="navbar" id="navbar"></nav>
 
 <iframe id="frame" allow="clipboard-read; clipboard-write"></iframe>
+<div class="confirm-backdrop" id="leaveConfirm" role="dialog" aria-modal="true" aria-labelledby="leaveTitle"><div class="confirm-dialog"><h2 id="leaveTitle">Modifications non enregistrées</h2><p>Des modifications de la réunion sont encore en attente. Veux-tu vraiment quitter cette page sans les enregistrer ?</p><div class="confirm-actions"><button type="button" id="stayBtn">Annuler</button><button type="button" class="leave" id="leaveBtn">Quitter</button></div></div></div>
 
 <script>
 // ── Config (auto local / prod) ─────────────────────────────────────
 const LOCAL = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 const PROD = 'https://mikael94800.github.io/Taskflow/Taskflow/taskflow/';
-const BUILD_VERSION = 'v2026.12.07.21';
+const BUILD_VERSION = 'v2026.12.07.22';
 // dev : tasks_app/<id>.html ; whiteboard est dans projects/whiteboard/. prod : taskflow/<id>/
 function urlFor(id, taskId) {
   const base = id === 'whiteboard'
@@ -151,6 +160,7 @@ const skeleton = document.getElementById('skeleton');
 const skLabel  = document.getElementById('skLabel');
 let current = null;
 let frameDirty = false;
+let pendingNavigation = null;
 
 // ── Relais Grist transparent (enregistré AVANT grist-plugin-api) ──
 //   enfant -> Grist : on relaie PUIS stopImmediatePropagation, pour que l'API Grist du launcher
@@ -185,11 +195,14 @@ navbar.querySelectorAll('.tab[data-id]').forEach(function (b) { b.onclick = func
 function go(id, taskId) {
   if (id === current && !taskId) return;
   if (frameDirty) {
-    const leave = window.confirm('Des modifications ne sont pas enregistrées dans Réunions.\n\nVeux-tu vraiment quitter cette page ?');
-    if (!leave) return;
-    try { frame.contentWindow.postMessage({ type: 'TASKFLOW_ALLOW_UNLOAD' }, '*'); } catch (_) {}
-    frameDirty = false;
+    pendingNavigation = { id, taskId };
+    document.getElementById('leaveConfirm').classList.add('open');
+    document.getElementById('stayBtn').focus();
+    return;
   }
+  navigate(id, taskId);
+}
+function navigate(id, taskId) {
   current = id;
   navbar.querySelectorAll('.tab[data-id]').forEach(function (t) { t.classList.toggle('active', t.dataset.id === id); });
   frame.classList.remove('visible');
@@ -204,6 +217,17 @@ function go(id, taskId) {
   };
   frame.src = urlFor(id, taskId);
 }
+
+document.getElementById('stayBtn').onclick = function () { pendingNavigation = null; document.getElementById('leaveConfirm').classList.remove('open'); };
+document.getElementById('leaveBtn').onclick = function () {
+  const next = pendingNavigation; pendingNavigation = null;
+  document.getElementById('leaveConfirm').classList.remove('open');
+  if (!next) return;
+  try { frame.contentWindow.postMessage({ type: 'TASKFLOW_ALLOW_UNLOAD' }, '*'); } catch (_) {}
+  frameDirty = false;
+  navigate(next.id, next.taskId);
+};
+document.getElementById('leaveConfirm').addEventListener('click', function (e) { if (e.target.id === 'leaveConfirm') document.getElementById('stayBtn').click(); });
 
 // ── Init ── RELAIS PUR : pas d'API Grist dans le launcher (sinon elle intercepte et casse
 //   les appels des widgets enfants). Le "ready" et toute l'API viennent de l'enfant, relayés.
