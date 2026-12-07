@@ -1475,13 +1475,13 @@ function loadDemo() {
   S.projects = [{ id: 1, nom: 'Refonte Portail', couleur: '#6366f1', portefeuille: 1 }, { id: 2, nom: 'App Mobile', couleur: '#10b981', portefeuille: 2 }];
   S.hasPortef = true;
   S.tasks = [
-    { id: 1, titre: 'Dev Backend', statut: 'inprogress', projet: 1, dateDebut: g(-3), dateEcheance: g(9), charges: '[{"teamId":1,"heures":24},{"teamId":2,"heures":12}]', tempsPasse: 20 },
-    { id: 2, titre: 'Design UI', statut: 'inprogress', projet: 2, dateDebut: g(0), dateEcheance: g(6), charges: '[{"teamId":3,"heures":30}]', tempsPasse: 24 },
-    { id: 3, titre: 'Tests QA', statut: 'todo', projet: 1, dateDebut: g(5), dateEcheance: g(13), charges: '[{"teamId":2,"heures":22}]' },
-    { id: 4, titre: 'Pilotage / coordination', statut: 'inprogress', projet: 1, dateDebut: g(0), dateEcheance: g(20), charges: '[{"teamId":4,"heures":16}]' },
-    { id: 5, titre: 'Documentation', statut: 'done', projet: 2, dateDebut: g(7), dateEcheance: g(11), charges: '[{"teamId":1,"heures":12}]' },
-    { id: 6, titre: 'Specs à cadrer', statut: 'todo', projet: 1, dateDebut: null, dateEcheance: null, charges: '[{"teamId":3,"heures":10}]' },
-    { id: 7, titre: 'Hotfix critique', statut: 'inprogress', projet: 1, dateDebut: g(7), dateEcheance: g(8), charges: '[{"teamId":2,"heures":30}]' }
+    { id: 1, titre: 'Dev Backend', statut: 'En cours', projet: 1, dateDebut: g(-3), dateEcheance: g(9), charges: '[{"teamId":1,"heures":24},{"teamId":2,"heures":12}]', tempsPasse: 20 },
+    { id: 2, titre: 'Design UI', statut: 'En cours', projet: 2, dateDebut: g(0), dateEcheance: g(6), charges: '[{"teamId":3,"heures":30}]', tempsPasse: 24 },
+    { id: 3, titre: 'Tests QA', statut: 'A faire', projet: 1, dateDebut: g(5), dateEcheance: g(13), charges: '[{"teamId":2,"heures":22}]' },
+    { id: 4, titre: 'Pilotage / coordination', statut: 'En cours', projet: 1, dateDebut: g(0), dateEcheance: g(20), charges: '[{"teamId":4,"heures":16}]' },
+    { id: 5, titre: 'Documentation', statut: 'Terminé', projet: 2, dateDebut: g(7), dateEcheance: g(11), charges: '[{"teamId":1,"heures":12}]' },
+    { id: 6, titre: 'Specs à cadrer', statut: 'A faire', projet: 1, dateDebut: null, dateEcheance: null, charges: '[{"teamId":3,"heures":10}]' },
+    { id: 7, titre: 'Hotfix critique', statut: 'En cours', projet: 1, dateDebut: g(7), dateEcheance: g(8), charges: '[{"teamId":2,"heures":30}]' }
   ];
   S.dispos = [
     { id: 1, membre: 3, type: 'Mi-temps', dateDebut: g(0), dateFin: g(6), dispo: 0.5 } // Claire à 50% cette semaine (teste partiel + table) ; David garde son JSON legacy (teste fallback)
