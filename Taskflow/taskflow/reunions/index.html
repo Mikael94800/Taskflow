@@ -145,7 +145,7 @@ async function addPoint(){
  const max=points.reduce((n,p)=>Math.max(n,Number(p.Ordre)||0),0);
  try{
  const result=await grist.docApi.applyUserActions([['AddRecord','Reunion_OrdreDuJour',null,{Reunion:selectedMeetingId,Ordre:max+1,Projet:null,Preparation:'',Echanges:'',Decisions:'',TachesLiees:null,Statut:'À traiter'}]]);
- selectedPointId=Array.isArray(result)?Number(result[0]):Number(result);await fetchAll();toast('Point ajouté à l’ordre du jour');
+ selectedPointId=Array.isArray(result)?Number(result[0]):Number(result);await fetchAll();if(!Number.isFinite(selectedPointId)||!agenda.some(x=>x.id===selectedPointId)){const newest=agenda.filter(x=>refId(x.Reunion)===selectedMeetingId).sort((a,b)=>Number(b.Ordre||0)-Number(a.Ordre||0))[0];selectedPointId=newest?.id||null;render();}toast('Point ajouté à l’ordre du jour');
  }catch(e){toast('Ajout impossible : '+(e.message||e));}
 }
 function wirePoint(p){
@@ -158,7 +158,7 @@ function wirePoint(p){
  $('main').querySelectorAll('[data-unlink-task]').forEach(b=>b.onclick=()=>unlinkTask(p,Number(b.dataset.unlinkTask)));
 }
 async function savePoint(p){
- const fields={Projet:refId($('pointProject').value),Preparation:$('pointPreparation').value,Echanges:$('pointExchanges').value,Decisions:$('pointDecisions').value,Statut:$('pointStatus').value};
+ const projectId=refId($('pointProject').value);if(!projectId){toast('Choisis un projet pour ce point de l’ordre du jour');return;}const fields={Projet:projectId,Preparation:$('pointPreparation').value,Echanges:$('pointExchanges').value,Decisions:$('pointDecisions').value,Statut:$('pointStatus').value};
  try{await grist.docApi.applyUserActions([['UpdateRecord','Reunion_OrdreDuJour',p.id,fields]]);toast('Point enregistré');await fetchAll();}
  catch(e){toast('Enregistrement impossible : '+(e.message||e));}
 }
