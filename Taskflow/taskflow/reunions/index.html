@@ -198,12 +198,13 @@ async function saveTask(){
  const title=$('taskTitle').value.trim();if(!title){toast('Le titre de la tâche est obligatoire');return;}
  const fields={titre:title,description:$('taskDescription').value,projet:refId($('taskProject').value),parentTask:refId($('taskParent').value),statut:$('taskStatus').value,priorite:String($('taskPriority').value),dateEcheance:dateToGrist($('taskDue').value),type:'tache'};
  try{
+  const wasEditing=!!editingTaskId;
   let id=editingTaskId;
   if(id)await grist.docApi.applyUserActions([['UpdateRecord','Tasks',id,fields]]);
   else{fields.progression=0;const r=await grist.docApi.applyUserActions([['AddRecord','Tasks',null,fields]]);id=Array.isArray(r)?Number(r[0]):Number(r);}
   const p=agenda.find(x=>x.id===selectedPointId);
   if(p&&id){const ids=refList(p.TachesLiees);if(!ids.includes(id))await grist.docApi.applyUserActions([['UpdateRecord','Reunion_OrdreDuJour',p.id,{TachesLiees:gristRefList([...ids,id])}]]);}
-  closeTaskModal();await fetchAll();toast(editingTaskId?'Tâche modifiée':'Tâche créée et associée');
+  closeTaskModal();await fetchAll();toast(wasEditing?'Tâche modifiée':'Tâche créée et associée');
  }catch(e){toast('Enregistrement de la tâche impossible : '+(e.message||e));}
 }
 $('newMeetingBtn').onclick=addMeeting;
