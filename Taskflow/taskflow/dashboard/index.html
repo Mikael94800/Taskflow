@@ -1661,13 +1661,15 @@ function toggleLeavesOnly() {
 }
 
 function selectTask(id) {
-    // Depuis le Dashboard hébergé dans le lanceur, ouvrir directement la fiche Kanban.
-    // En mode widget autonome, conserver la sélection de ligne Grist comme solution de repli.
-    if (new URLSearchParams(location.search).get('shell') === '1') {
-        window.parent.postMessage({ type: 'TASKFLOW_OPEN_TASK', taskId: Number(id) }, '*');
-        return;
+    // Toujours proposer l'ouverture au lanceur parent : cela ne dépend pas
+    // de la présence du paramètre shell dans l'URL du Dashboard.
+    window.parent.postMessage({ type: 'TASKFLOW_OPEN_TASK', taskId: Number(id) }, '*');
+
+    // En mode autonome, conserver aussi la sélection de ligne dans Grist.
+    if (new URLSearchParams(location.search).get('shell') !== '1' &&
+        gristReady && grist.setSelectedRows) {
+        grist.setSelectedRows([id]);
     }
-    if (gristReady && grist.setSelectedRows) grist.setSelectedRows([id]);
 }
 
 async function markDone(taskId, event) {
