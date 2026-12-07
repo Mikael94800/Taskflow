@@ -809,6 +809,20 @@
 .pm-color-input-hidden{display:none}
 @media(max-width:760px){.pm-row{grid-template-columns:24px 12px minmax(120px,1fr) 34px 34px}.pm-resp,.pm-status{display:none}.pm-grid{grid-template-columns:1fr}.project-manager-overlay{padding:8px}}
 </style>
+<style id="taskflow-task-only-mode">
+html.task-only-mode, body.task-only-mode { background:transparent!important; overflow:hidden!important; }
+body.task-only-mode .header,
+body.task-only-mode .filter-chips,
+body.task-only-mode #kanbanContainer,
+body.task-only-mode .task-bottom-nav,
+body.task-only-mode .project-manager-overlay,
+body.task-only-mode .transform-main-overlay,
+body.task-only-mode .save-indicator { display:none!important; }
+body.task-only-mode .main-content { position:fixed!important; inset:0!important; display:block!important; overflow:visible!important; background:transparent!important; z-index:1; }
+body.task-only-mode #panel { position:absolute; }
+body.task-only-mode #panel.shift-floating { width:min(920px, calc(100vw - 32px)); height:min(92vh, 900px); max-height:calc(100vh - 24px); }
+body.task-only-mode #panelOverlay { display:none!important; }
+</style>
 
 </head>
 <body>
@@ -918,6 +932,19 @@
     <div class="save-indicator" id="saveIndicator">Enregistré</div>
     <div class="toast-container" id="toastContainer"></div>
     <script>
+        const TASK_ONLY_MODE = new URLSearchParams(location.search).get('taskOnly') === '1';
+        if (TASK_ONLY_MODE) {
+            document.documentElement.classList.add('task-only-mode');
+            document.body.classList.add('task-only-mode');
+            document.addEventListener('keydown', function (event) {
+                if (event.key === 'Escape' && panelState.open) closePanel();
+            });
+            const appSurface = document.querySelector('.main-content');
+            if (appSurface) appSurface.addEventListener('click', function (event) {
+                if (event.target === appSurface && panelState.open) closePanel();
+            });
+        }
+
         // ═══════════════════════════════════════════════════════════════════════
         // SCHEMA & CONSTANTS
         // ═══════════════════════════════════════════════════════════════════════
@@ -2417,7 +2444,8 @@ container.innerHTML = columns.map(col => `
             panelState = { open: false, isNew: false, floating: false, taskId: null, taskIndex: -1, columnTasks: [], columnKey: null, editData: null }; 
             selectedTaskId = null; 
             renderTaskBottomNav();
-            render(); 
+            render();
+            if (TASK_ONLY_MODE) window.parent.postMessage({ type: 'TASKFLOW_CLOSE_TASK' }, '*');
         }
         // BUG-04 FIX: Confirmation avant fermeture si nouvelle tâche non sauvegardée
         function confirmClosePanel() {
@@ -3270,7 +3298,7 @@ container.innerHTML = columns.map(col => `
                 await loadAllData();
                 await persistInitialProjectOrder();
                 const _openTaskId = Number(new URLSearchParams(location.search).get('openTask'));
-                if (Number.isInteger(_openTaskId) && _openTaskId > 0) openTaskPanel(_openTaskId);
+                if (Number.isInteger(_openTaskId) && _openTaskId > 0) openTaskPanel(_openTaskId, { floating: TASK_ONLY_MODE });
             } catch (e) { console.error('loadAllData error (continuing):', e); showToast('Chargement: ' + (e?.message || e), 'error'); }
             try {
                 grist.onRecords(async () => await loadAllData());
