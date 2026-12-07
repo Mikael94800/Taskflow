@@ -3289,7 +3289,7 @@ container.innerHTML = columns.map(col => `
                 'Date d’échéance : ' + due,
                 '',
                 'Description : ' + (data.description || 'Aucune description renseignée.')
-            ].join('\n');
+            ].join('\r\n');
             const subject = '[Tâche attribuée] ' + (data.titre || 'Tâche');
             window.location.href = 'mailto:' + emails.join(',') + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
         }
