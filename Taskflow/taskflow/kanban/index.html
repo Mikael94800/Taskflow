@@ -3282,9 +3282,10 @@ container.innerHTML = columns.map(col => `
             const status = TF.getStatus(statusCfg, data.statut).label || data.statut;
             const due = data.dateEcheance ? gristToDate(data.dateEcheance)?.toLocaleDateString('fr-FR') : 'Non définie';
             const start = data.dateDebut ? gristToDate(data.dateDebut)?.toLocaleDateString('fr-FR') : 'Non définie';
-            const body = ['Bonjour,', '', 'Une tâche qui vous est attribuée dans Taskflow a été créée ou mise à jour.', '', 'Tâche : ' + (data.titre || ''), 'Projet : ' + (project?.nom || 'Sans projet'), 'Statut : ' + status, 'Priorité : ' + (PRIORITY_LABELS[getPriority(data)] || ''), 'Date de début : ' + start, 'Échéance : ' + due, '', 'Description :', data.description || 'Aucune description renseignée.', '', 'Accéder à Taskflow :', 'https://mikael94800.github.io/Taskflow/', '', 'Cordialement'].join('\n');
+            const taskUrl = 'https://mikael94800.github.io/Taskflow/Taskflow/taskflow/kanban/?openTask=' + encodeURIComponent(panelState.taskId);
+            const body = ['Bonjour,', '', 'Une tâche qui vous est attribuée dans Taskflow a été créée ou mise à jour.', '', 'Tâche : ' + (data.titre || ''), 'Projet : ' + (project?.nom || 'Sans projet'), 'Statut : ' + status, 'Priorité : ' + (PRIORITY_LABELS[getPriority(data)] || ''), 'Date de début : ' + start, 'Échéance : ' + due, '', 'Description :', data.description || 'Aucune description renseignée.', '', 'Ouvrir cette tâche dans Taskflow :', taskUrl, '', 'Cordialement'].join('\n');
             const subject = '[Taskflow] ' + (data.titre || 'Tâche');
-            window.location.href = 'mailto:' + emails.map(encodeURIComponent).join(',') + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+            window.location.href = 'mailto:' + emails.join(',') + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
         }
         // ═══════════════════════════════════════════════════════════════════════
         // CRUD
