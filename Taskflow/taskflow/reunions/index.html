@@ -88,7 +88,6 @@ function markDirty(e){const id=e.target&&e.target.id;if(!id)return;let scope=nul
 function clearDirty(scope){dirtyScopes.delete(scope);notifyDirty();}
 document.addEventListener('input',markDirty,true);document.addEventListener('change',markDirty,true);
 window.addEventListener('message',e=>{if(e.source!==window.parent)return;if(e.data&&e.data.type==='TASKFLOW_ALLOW_UNLOAD')allowUnload=true;});
-window.addEventListener('beforeunload',e=>{if(dirtyScopes.size&&!allowUnload){e.preventDefault();e.returnValue='';}});
 document.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='z'||e.shiftKey)return;const t=e.target;const typing=t&&((t.tagName==='INPUT'&&t.type!=='button'&&t.type!=='submit')||t.tagName==='TEXTAREA'||t.isContentEditable);if(typing)return;e.preventDefault();undoLastAction();});
 function setBusy(v){busy=v;document.querySelectorAll('button').forEach(b=>b.disabled=v);}
 async function fetchAll(){
