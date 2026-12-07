@@ -3280,7 +3280,7 @@ container.innerHTML = columns.map(col => `
             if (!emails.length) { showToast('Aucune adresse professionnelle valide pour les agents assignés', 'error'); return; }
             const project = projects.find(p => Number(p.id) === Number(data.projet));
             const due = data.dateEcheance ? gristToDate(data.dateEcheance)?.toLocaleDateString('fr-FR') : 'Non définie';
-            const taskUrl = 'https://grist.numerique.gouv.fr/o/docs/hG5j5aFW4a7a/Contacts-et-outils-direction/p/data#a1.s127.r' + encodeURIComponent(panelState.taskId) + '.c375';
+            const taskUrl = 'https://grist.numerique.gouv.fr/o/docs/hG5j5aFW4a7a/Contacts-et-outils-direction/p/36';
             const body = [
                 'Bonjour, la tâche "' + (data.titre || 'Sans titre') + '" a été créée ou mise à jour. Merci d\'en prendre connaissance en suivant le lien : ' + taskUrl,
                 '',
