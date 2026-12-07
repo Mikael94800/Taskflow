@@ -84,7 +84,7 @@ function markDirty(e){const id=e.target&&e.target.id;if(!id)return;if(['meetingD
 function clearDirty(scope){dirtyScopes.delete(scope);}
 document.addEventListener('input',markDirty,true);document.addEventListener('change',markDirty,true);
 window.addEventListener('beforeunload',e=>{if(dirtyScopes.size){e.preventDefault();e.returnValue='';}});
-document.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='z'||e.shiftKey)return;const t=e.target;const typing=t&&((t.tagName==='INPUT'&&t.type!=='button'&&t.type!=='submit')||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||t.isContentEditable);if(typing)return;e.preventDefault();undoLastAction();});
+document.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='z'||e.shiftKey)return;const t=e.target;const typing=t&&((t.tagName==='INPUT'&&t.type!=='button'&&t.type!=='submit')||t.tagName==='TEXTAREA'||t.isContentEditable);if(typing)return;e.preventDefault();undoLastAction();});
 function setBusy(v){busy=v;document.querySelectorAll('button').forEach(b=>b.disabled=v);}
 async function fetchAll(){
  try{
