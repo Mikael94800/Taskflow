@@ -67,6 +67,18 @@ body { display: flex; flex-direction: column; background: var(--bg); }
 .tab:hover { color: var(--text); }
 .tab.active { color: var(--primary); border-bottom-color: var(--primary); }
 .tab svg { flex-shrink: 0; }
+.version-label {
+  margin-left: auto;
+  align-self: center;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-muted);
+  background: var(--bg);
+  font-size: .68rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
 
 /* ── Loading bar ── */
 .load-bar {
@@ -109,12 +121,13 @@ body { display: flex; flex-direction: column; background: var(--bg); }
 // ── Config (auto local / prod) ─────────────────────────────────────
 const LOCAL = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 const PROD  = 'https://mikael94800.github.io/Taskflow/Taskflow/taskflow/';
+const BUILD_VERSION = 'v2026.12.07.1';
 // dev : tasks_app/<id>.html ; whiteboard est dans projects/whiteboard/. prod : taskflow/<id>/
 function urlFor(id, taskId) {
   const base = id === 'whiteboard'
     ? (LOCAL ? 'http://localhost:3001/whiteboard/index.html' : PROD + 'whiteboard/')
     : (LOCAL ? 'http://localhost:3001/tasks_app/' + id + '.html' : PROD + id + '/');
-  return base + '?shell=1' + (taskId ? '&openTask=' + encodeURIComponent(taskId) : '');
+  return base + '?shell=1&v=' + encodeURIComponent(BUILD_VERSION) + (taskId ? '&openTask=' + encodeURIComponent(taskId) : '');
 }
 
 // ── Onglets (statiques) ──
@@ -158,7 +171,7 @@ window.addEventListener('message', function (event) {
 // ── Barre d'onglets ──
 navbar.innerHTML = TABS.map(function (t) {
   return '<button class="tab" data-id="' + t.id + '">' + t.icon + t.label + '</button>';
-}).join('');
+}).join('') + '<span class="version-label" title="Version du widget Taskflow chargée">Taskflow ' + BUILD_VERSION + '</span>';
 navbar.querySelectorAll('.tab[data-id]').forEach(function (b) { b.onclick = function () { go(b.dataset.id); }; });
 
 // ── Navigation ──
