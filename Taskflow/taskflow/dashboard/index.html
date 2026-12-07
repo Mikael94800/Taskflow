@@ -542,7 +542,7 @@ const TF = (function () {
         // Dans le Dashboard, on identifie d'abord explicitement le statut terminal.
         // Cela évite de dépendre de l'ordre des choix Grist (qui peut être réorganisé).
         const normalizeStatus = v => String(v == null ? '' : v)
-            .normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().trim();
+            .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
         const terminalNames = ['done', 'complete', 'completed', 'finished', 'termine', 'terminee'];
         const explicitTerminal = final.find(s =>
             terminalNames.includes(normalizeStatus(s.value)) ||
