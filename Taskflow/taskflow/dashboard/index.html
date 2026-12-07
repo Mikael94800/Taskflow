@@ -1697,6 +1697,7 @@ function openTaskInDashboard(taskId) {
     const overlay = document.getElementById('taskModalOverlay');
     const frame = document.getElementById('taskModalFrame');
     if (!overlay || !frame) return;
+    window.__taskflowTaskFrame = frame;
     overlay.classList.add('open');
     overlay.setAttribute('aria-hidden', 'false');
     document.body.classList.add('task-modal-open');
@@ -1715,6 +1716,7 @@ function closeTaskModal() {
     overlay.classList.remove('open');
     overlay.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('task-modal-open');
+    window.__taskflowTaskFrame = null;
     if (frame) frame.src = 'about:blank';
 }
 window.closeTaskModal = closeTaskModal;
