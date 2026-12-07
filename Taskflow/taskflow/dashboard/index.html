@@ -4,6 +4,27 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard - TaskFlow v16</title>
+        <script>
+    // Relais Grist pour la fiche Kanban ouverte dans une fenêtre imbriquée.
+    // Les messages de la fiche passent par le Dashboard puis par le lanceur principal.
+    window.__taskflowTaskFrame = null;
+    window.addEventListener('message', function (event) {
+        const taskFrame = window.__taskflowTaskFrame;
+        if (taskFrame && event.source === taskFrame.contentWindow) {
+            if (event.data && event.data.type === 'TASKFLOW_CLOSE_TASK') {
+                if (typeof window.closeTaskModal === 'function') window.closeTaskModal();
+                event.stopImmediatePropagation();
+                return;
+            }
+            window.parent.postMessage(event.data, '*');
+            event.stopImmediatePropagation();
+            return;
+        }
+        if (event.source === window.parent && taskFrame) {
+            try { taskFrame.contentWindow.postMessage(event.data, '*'); } catch (_) {}
+        }
+    }, true);
+    </script>
     <script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
     <style>
         :root {
@@ -302,6 +323,11 @@
             .component { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
             @page { size: landscape; margin: 1cm; }
         }
+        /* Fiche de tâche Kanban intégrée au Dashboard */
+        .task-modal-overlay { position:fixed; inset:0; z-index:9999; display:none; background:rgba(15,23,42,.48); backdrop-filter:blur(3px); }
+        .task-modal-overlay.open { display:block; }
+        .task-modal-overlay iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:transparent; }
+        body.task-modal-open { overflow:hidden; }
     </style>
 </head>
 <body>
@@ -370,6 +396,11 @@
         <button class="btn" onclick="toggleEditMode()">✕ Terminer</button>
     </div>
     <div class="edit-panel-body" id="editPanelBody"></div>
+</div>
+
+<!-- Fiche de tâche : même interface et mêmes fonctions que dans le Kanban -->
+<div class="task-modal-overlay" id="taskModalOverlay" aria-hidden="true">
+    <iframe id="taskModalFrame" title="Fiche de tâche Taskflow" allow="clipboard-read; clipboard-write"></iframe>
 </div>
 
 <script>
@@ -1660,17 +1691,48 @@ function toggleLeavesOnly() {
     render();
 }
 
-function selectTask(id) {
-    // Toujours proposer l'ouverture au lanceur parent : cela ne dépend pas
-    // de la présence du paramètre shell dans l'URL du Dashboard.
-    window.parent.postMessage({ type: 'TASKFLOW_OPEN_TASK', taskId: Number(id) }, '*');
+function openTaskInDashboard(taskId) {
+    const id = Number(taskId);
+    if (!Number.isInteger(id) || id <= 0) return;
+    const overlay = document.getElementById('taskModalOverlay');
+    const frame = document.getElementById('taskModalFrame');
+    if (!overlay || !frame) return;
+    overlay.classList.add('open');
+    overlay.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('task-modal-open');
+    const taskUrl = new URL('../kanban/', location.href);
+    taskUrl.searchParams.set('shell', '1');
+    taskUrl.searchParams.set('taskOnly', '1');
+    taskUrl.searchParams.set('openTask', String(id));
+    taskUrl.searchParams.set('v', 'v2026.12.07.3');
+    frame.src = taskUrl.toString();
+}
 
+function closeTaskModal() {
+    const overlay = document.getElementById('taskModalOverlay');
+    const frame = document.getElementById('taskModalFrame');
+    if (!overlay) return;
+    overlay.classList.remove('open');
+    overlay.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('task-modal-open');
+    if (frame) frame.src = 'about:blank';
+}
+window.closeTaskModal = closeTaskModal;
+
+function selectTask(id) {
+    openTaskInDashboard(id);
     // En mode autonome, conserver aussi la sélection de ligne dans Grist.
     if (new URLSearchParams(location.search).get('shell') !== '1' &&
         gristReady && grist.setSelectedRows) {
         grist.setSelectedRows([id]);
     }
 }
+
+document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && document.getElementById('taskModalOverlay')?.classList.contains('open')) {
+        closeTaskModal();
+    }
+});
 
 async function markDone(taskId, event) {
     event.stopPropagation();
