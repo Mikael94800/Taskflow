@@ -2259,7 +2259,7 @@ const DEFAULTS_BY_VALUE = {};
             panelState = {
                 open: true, isNew: true, taskId: null, taskIndex: -1, taskList: panelState.taskList,
                 editData: {
-                    titre: '', description: '', type: 'tache', priorite: '3', statut: 'todo', progression: 0,
+                    titre: '', description: '', type: 'tache', priorite: '3', statut: 'A faire', progression: 0,
                     dateDebut: dateToGrist(today), dateEcheance: dateToGrist(addDays(today, 7)),
                     projet: parent?.projet || (projects.length > 0 ? projects[0].id : null),
                     assignees: [], dependDe: [], tags: [], estimationH: null, tempsPasse: null, subtasks: [],
@@ -2584,7 +2584,7 @@ const DEFAULTS_BY_VALUE = {};
                 value = value ? dateToGrist(new Date(value)) : null;
             }
             // dateCloture auto : posee au statut terminal, effacee si reouverture
-            if (field === 'statut') { const _wasT = TF.isTerminal(statusCfg, data.statut), _nowT = TF.isTerminal(statusCfg, value); if (_nowT && !_wasT) data.dateCloture = Math.floor(Date.now() / 1000); else if (!_nowT && _wasT) data.dateCloture = null; }
+            if (field === 'statut') { value = TF.normalizeStatusValue(value); const _wasT = TF.isTerminal(statusCfg, data.statut), _nowT = TF.isTerminal(statusCfg, value); if (_nowT && !_wasT) data.dateCloture = Math.floor(Date.now() / 1000); else if (!_nowT && _wasT) data.dateCloture = null; }
 
             data[field] = value;
 
@@ -2809,7 +2809,7 @@ const DEFAULTS_BY_VALUE = {};
 
             const record = {
                 titre: data.titre, description: data.description, type: data.type, priorite: data.priorite,
-                statut: data.statut, progression: data.progression, dateDebut: data.dateDebut, dateEcheance: data.dateEcheance,
+                statut: TF.normalizeStatusValue(data.statut), progression: data.progression, dateDebut: data.dateDebut, dateEcheance: data.dateEcheance,
                 projet: data.projet, assignees: toGristRefList(data.assignees), dependDe: toGristRefList(data.dependDe),
                 tags: toGristChoiceList(data.tags), estimationH: data.estimationH, tempsPasse: data.tempsPasse,
                 subtasks: subtasksToJson(data.subtasks), couleur: data.couleur || null,
@@ -2841,7 +2841,7 @@ const DEFAULTS_BY_VALUE = {};
 
             const record = {
                 titre: data.titre, description: data.description || '', type: data.type || 'tache',
-                priorite: data.priorite || '3', statut: data.statut || 'todo', progression: data.progression || 0,
+                priorite: data.priorite || '3', statut: TF.normalizeStatusValue(data.statut || 'A faire'), progression: data.progression || 0,
                 dateDebut: data.dateDebut, dateEcheance: data.dateEcheance, projet: data.projet,
                 assignees: toGristRefList(data.assignees), dependDe: toGristRefList(data.dependDe),
                 tags: toGristChoiceList(data.tags), estimationH: data.estimationH, tempsPasse: data.tempsPasse,
@@ -3083,20 +3083,20 @@ const DEFAULTS_BY_VALUE = {};
                     ['AddRecord', 'Projects', null, { nom: 'App Mobile', couleur: '#10b981', dateDebut: day(-5), dateFin: day(60), responsable: 2, actif: true }]
                 ]);
                 const res = await grist.docApi.applyUserActions([
-                    ['AddRecord', 'Tasks', null, { titre: 'Cahier des charges', dateDebut: day(-15), dateEcheance: day(-8), priorite: '1', statut: 'done', progression: 100, projet: 1, type: 'tache', assignees: ['L', 1] }],
-                    ['AddRecord', 'Tasks', null, { titre: 'Maquettes UI/UX', dateDebut: day(-10), dateEcheance: day(-2), priorite: '2', statut: 'done', progression: 100, projet: 1, type: 'tache', assignees: ['L', 3] }],
-                    ['AddRecord', 'Tasks', null, { titre: 'Développement frontend', dateDebut: day(-3), dateEcheance: day(12), priorite: '1', statut: 'inprogress', progression: 35, projet: 1, type: 'tache', assignees: ['L', 2, 3], dependDe: ['L', 2] }],
-                    ['AddRecord', 'Tasks', null, { titre: 'Validation design', dateDebut: day(-2), dateEcheance: day(-2), priorite: '2', statut: 'done', progression: 100, projet: 1, type: 'jalon' }],
-                    ['AddRecord', 'Tasks', null, { titre: 'API backend', dateDebut: day(-5), dateEcheance: day(10), priorite: '1', statut: 'inprogress', progression: 55, projet: 1, type: 'tache', assignees: ['L', 2] }],
-                    ['AddRecord', 'Tasks', null, { titre: 'Proto mobile v1', dateDebut: day(1), dateEcheance: day(20), priorite: '2', statut: 'todo', progression: 0, projet: 2, type: 'tache', assignees: ['L', 2] }],
-                    ['AddRecord', 'Tasks', null, { titre: 'Livraison MVP', dateDebut: day(28), dateEcheance: day(28), priorite: '1', statut: 'todo', progression: 0, projet: 1, type: 'jalon', dependDe: ['L', 3, 5] }]
+                    ['AddRecord', 'Tasks', null, { titre: 'Cahier des charges', dateDebut: day(-15), dateEcheance: day(-8), priorite: '1', statut: 'Terminé', progression: 100, projet: 1, type: 'tache', assignees: ['L', 1] }],
+                    ['AddRecord', 'Tasks', null, { titre: 'Maquettes UI/UX', dateDebut: day(-10), dateEcheance: day(-2), priorite: '2', statut: 'Terminé', progression: 100, projet: 1, type: 'tache', assignees: ['L', 3] }],
+                    ['AddRecord', 'Tasks', null, { titre: 'Développement frontend', dateDebut: day(-3), dateEcheance: day(12), priorite: '1', statut: 'En cours', progression: 35, projet: 1, type: 'tache', assignees: ['L', 2, 3], dependDe: ['L', 2] }],
+                    ['AddRecord', 'Tasks', null, { titre: 'Validation design', dateDebut: day(-2), dateEcheance: day(-2), priorite: '2', statut: 'Terminé', progression: 100, projet: 1, type: 'jalon' }],
+                    ['AddRecord', 'Tasks', null, { titre: 'API backend', dateDebut: day(-5), dateEcheance: day(10), priorite: '1', statut: 'En cours', progression: 55, projet: 1, type: 'tache', assignees: ['L', 2] }],
+                    ['AddRecord', 'Tasks', null, { titre: 'Proto mobile v1', dateDebut: day(1), dateEcheance: day(20), priorite: '2', statut: 'A faire', progression: 0, projet: 2, type: 'tache', assignees: ['L', 2] }],
+                    ['AddRecord', 'Tasks', null, { titre: 'Livraison MVP', dateDebut: day(28), dateEcheance: day(28), priorite: '1', statut: 'A faire', progression: 0, projet: 1, type: 'jalon', dependDe: ['L', 3, 5] }]
                 ]);
                 // WBS-01: exemple hiérarchique — 3 sous-tâches de "API backend" (id=5)
                 const apiBackendId = Array.isArray(res?.retValues) ? res.retValues[4] : 5;
                 await grist.docApi.applyUserActions([
-                    ['AddRecord', 'Tasks', null, { titre: 'Modèle de données', dateDebut: day(-5), dateEcheance: day(-1), priorite: '1', statut: 'done', progression: 100, projet: 1, type: 'tache', assignees: ['L', 2], estimationH: 12, tempsPasse: 12, parentTask: apiBackendId }],
-                    ['AddRecord', 'Tasks', null, { titre: 'Routes /users /auth', dateDebut: day(0), dateEcheance: day(5), priorite: '1', statut: 'inprogress', progression: 60, projet: 1, type: 'tache', assignees: ['L', 2], estimationH: 16, tempsPasse: 10, parentTask: apiBackendId }],
-                    ['AddRecord', 'Tasks', null, { titre: 'Tests unitaires API', dateDebut: day(6), dateEcheance: day(10), priorite: '2', statut: 'todo', progression: 0, projet: 1, type: 'tache', assignees: ['L', 2], estimationH: 8, parentTask: apiBackendId }]
+                    ['AddRecord', 'Tasks', null, { titre: 'Modèle de données', dateDebut: day(-5), dateEcheance: day(-1), priorite: '1', statut: 'Terminé', progression: 100, projet: 1, type: 'tache', assignees: ['L', 2], estimationH: 12, tempsPasse: 12, parentTask: apiBackendId }],
+                    ['AddRecord', 'Tasks', null, { titre: 'Routes /users /auth', dateDebut: day(0), dateEcheance: day(5), priorite: '1', statut: 'En cours', progression: 60, projet: 1, type: 'tache', assignees: ['L', 2], estimationH: 16, tempsPasse: 10, parentTask: apiBackendId }],
+                    ['AddRecord', 'Tasks', null, { titre: 'Tests unitaires API', dateDebut: day(6), dateEcheance: day(10), priorite: '2', statut: 'A faire', progression: 0, projet: 1, type: 'tache', assignees: ['L', 2], estimationH: 8, parentTask: apiBackendId }]
                 ]);
             } catch (e) { console.log('Seed error:', e); }
         }
@@ -3191,20 +3191,20 @@ const DEFAULTS_BY_VALUE = {};
             const day = (d) => dateToGrist(new Date(today.getFullYear(), today.getMonth(), today.getDate() + d));
 
             tasks = [
-                { id: 1, titre: 'Analyse besoins', priorite: '1', projet: 1, dateDebut: day(-10), dateEcheance: day(-5), progression: 100, statut: 'done', type: 'tache', assignees: ['L', 1], tags: ['L', 'documentation'] },
-                { id: 2, titre: 'Dev Backend', priorite: '1', projet: 1, dateDebut: day(-4), dateEcheance: day(2), progression: 60, statut: 'inprogress', type: 'tache', dependDe: ['L', 1], assignees: ['L', 1, 2], estimationH: 32, tempsPasse: 12 },
-                { id: 3, titre: 'Design UI', priorite: '2', projet: 2, dateDebut: day(-5), dateEcheance: day(1), progression: 80, statut: 'review', type: 'tache', assignees: ['L', 3] },
-                { id: 4, titre: 'Livraison MVP', priorite: '1', projet: 1, dateDebut: day(15), dateEcheance: day(15), progression: 0, statut: 'todo', type: 'jalon', dependDe: ['L', 2], assignees: ['L', 1] },
-                { id: 5, titre: 'Tests QA', priorite: '3', projet: 2, dateDebut: day(5), dateEcheance: day(12), progression: 0, statut: 'todo', type: 'tache', assignees: ['L', 2], tags: ['L', 'qa', 'tests'] },
-                { id: 6, titre: 'Documentation', priorite: '4', projet: 3, dateDebut: day(-2), dateEcheance: day(-1), progression: 20, statut: 'inprogress', type: 'tache', assignees: ['L', 3] },
-                { id: 7, titre: 'Correction bugs', priorite: '2', projet: 1, dateDebut: day(0), dateEcheance: day(3), progression: 10, statut: 'inprogress', type: 'tache', assignees: ['L', 2] },
-                { id: 8, titre: 'Réunion client', priorite: '2', projet: 2, dateDebut: day(7), dateEcheance: day(7), progression: 0, statut: 'todo', type: 'reunion', assignees: ['L', 1, 3] },
-                { id: 9, titre: 'Migration DB', priorite: '1', projet: 3, dateDebut: day(-3), dateEcheance: day(0), progression: 90, statut: 'review', type: 'tache', assignees: ['L', 1] },
-                { id: 10, titre: 'Formation équipe', priorite: '3', projet: 1, dateDebut: day(10), dateEcheance: day(14), progression: 0, statut: 'todo', type: 'reunion', assignees: ['L', 2, 3] },
+                { id: 1, titre: 'Analyse besoins', priorite: '1', projet: 1, dateDebut: day(-10), dateEcheance: day(-5), progression: 100, statut: 'Terminé', type: 'tache', assignees: ['L', 1], tags: ['L', 'documentation'] },
+                { id: 2, titre: 'Dev Backend', priorite: '1', projet: 1, dateDebut: day(-4), dateEcheance: day(2), progression: 60, statut: 'En cours', type: 'tache', dependDe: ['L', 1], assignees: ['L', 1, 2], estimationH: 32, tempsPasse: 12 },
+                { id: 3, titre: 'Design UI', priorite: '2', projet: 2, dateDebut: day(-5), dateEcheance: day(1), progression: 80, statut: 'En cours', type: 'tache', assignees: ['L', 3] },
+                { id: 4, titre: 'Livraison MVP', priorite: '1', projet: 1, dateDebut: day(15), dateEcheance: day(15), progression: 0, statut: 'A faire', type: 'jalon', dependDe: ['L', 2], assignees: ['L', 1] },
+                { id: 5, titre: 'Tests QA', priorite: '3', projet: 2, dateDebut: day(5), dateEcheance: day(12), progression: 0, statut: 'A faire', type: 'tache', assignees: ['L', 2], tags: ['L', 'qa', 'tests'] },
+                { id: 6, titre: 'Documentation', priorite: '4', projet: 3, dateDebut: day(-2), dateEcheance: day(-1), progression: 20, statut: 'En cours', type: 'tache', assignees: ['L', 3] },
+                { id: 7, titre: 'Correction bugs', priorite: '2', projet: 1, dateDebut: day(0), dateEcheance: day(3), progression: 10, statut: 'En cours', type: 'tache', assignees: ['L', 2] },
+                { id: 8, titre: 'Réunion client', priorite: '2', projet: 2, dateDebut: day(7), dateEcheance: day(7), progression: 0, statut: 'A faire', type: 'reunion', assignees: ['L', 1, 3] },
+                { id: 9, titre: 'Migration DB', priorite: '1', projet: 3, dateDebut: day(-3), dateEcheance: day(0), progression: 90, statut: 'En cours', type: 'tache', assignees: ['L', 1] },
+                { id: 10, titre: 'Formation équipe', priorite: '3', projet: 1, dateDebut: day(10), dateEcheance: day(14), progression: 0, statut: 'A faire', type: 'reunion', assignees: ['L', 2, 3] },
                 // WBS-01: exemple hiérarchique — 3 enfants de "Dev Backend" (id=2)
-                { id: 11, titre: 'Modèle de données', priorite: '1', projet: 1, dateDebut: day(-4), dateEcheance: day(-1), progression: 100, statut: 'done', type: 'tache', assignees: ['L', 2], estimationH: 12, tempsPasse: 12, parentTask: 2 },
-                { id: 12, titre: 'Routes /users /auth', priorite: '1', projet: 1, dateDebut: day(0), dateEcheance: day(5), progression: 60, statut: 'inprogress', type: 'tache', assignees: ['L', 2], estimationH: 16, tempsPasse: 10, parentTask: 2 },
-                { id: 13, titre: 'Tests unitaires API', priorite: '2', projet: 1, dateDebut: day(6), dateEcheance: day(10), progression: 0, statut: 'todo', type: 'tache', assignees: ['L', 2], estimationH: 8, parentTask: 2 }
+                { id: 11, titre: 'Modèle de données', priorite: '1', projet: 1, dateDebut: day(-4), dateEcheance: day(-1), progression: 100, statut: 'Terminé', type: 'tache', assignees: ['L', 2], estimationH: 12, tempsPasse: 12, parentTask: 2 },
+                { id: 12, titre: 'Routes /users /auth', priorite: '1', projet: 1, dateDebut: day(0), dateEcheance: day(5), progression: 60, statut: 'En cours', type: 'tache', assignees: ['L', 2], estimationH: 16, tempsPasse: 10, parentTask: 2 },
+                { id: 13, titre: 'Tests unitaires API', priorite: '2', projet: 1, dateDebut: day(6), dateEcheance: day(10), progression: 0, statut: 'A faire', type: 'tache', assignees: ['L', 2], estimationH: 8, parentTask: 2 }
             ];
 
             rebuildChildrenCache();
