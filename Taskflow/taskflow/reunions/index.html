@@ -102,7 +102,8 @@ function renderPointEditor(p,projectOptions){
  const taskIds=refList(p.TachesLiees);
  const linked=taskIds.map(id=>tasks.find(t=>t.id===id)).filter(Boolean);
  const tasksHtml=linked.length?linked.map(t=>'<div class="task-link"><div class="task-link-title">'+esc(t.titre||'(Sans titre)')+'</div><div class="task-link-actions"><button class="btn small" data-edit-task="'+t.id+'">Modifier</button><button class="btn small danger" data-unlink-task="'+t.id+'" title="Retirer du point">×</button></div></div>').join(''):'<div class="muted" style="font-size:12px">Aucune tâche associée à ce point.</div>';
- const available=tasks.filter(t=>!taskIds.includes(t.id)).sort((a,b)=>(a.titre||'').localeCompare(b.titre||'','fr'));
+ const selectedProjectId=refId(p.Projet);
+ const available=tasks.filter(t=>refId(t.projet)===selectedProjectId&&!taskIds.includes(t.id)).sort((a,b)=>(a.titre||'').localeCompare(b.titre||'','fr'));
  const taskOptions=available.map(t=>'<option value="'+t.id+'">'+esc(t.titre||'Tâche sans titre')+'</option>').join('');
  return '<section class="editor"><div class="editor-title"><h3>Point n° '+esc(p.Ordre)+' · '+esc(projectName(p.Projet))+'</h3><button class="btn small danger" id="deletePointBtn">Supprimer le point</button></div>'+
  '<div class="editor-grid"><div class="field wide"><label for="pointProject">Projet</label><select id="pointProject"><option value="">— Choisir un projet —</option>'+projectOptions+'</select></div>'+
@@ -150,12 +151,22 @@ async function addPoint(){
 }
 function wirePoint(p){
  $('pointProject').value=refId(p.Projet)||'';
+ refreshAvailableTaskOptions(p);
+ $('pointProject').addEventListener('change',()=>refreshAvailableTaskOptions(p));
  $('savePointBtn').onclick=()=>savePoint(p);
  $('deletePointBtn').onclick=()=>deletePoint(p);
  $('associateBtn').onclick=()=>associateTask(p);
  $('newTaskBtn').onclick=()=>openTaskModal(null,p);
  $('main').querySelectorAll('[data-edit-task]').forEach(b=>b.onclick=()=>openTaskModal(Number(b.dataset.editTask),p));
  $('main').querySelectorAll('[data-unlink-task]').forEach(b=>b.onclick=()=>unlinkTask(p,Number(b.dataset.unlinkTask)));
+}
+function refreshAvailableTaskOptions(p){
+ const select=$('associateTask');if(!select)return;
+ const projectId=refId($('pointProject').value);
+ const linkedIds=refList(p.TachesLiees);
+ const available=projectId?tasks.filter(t=>refId(t.projet)===projectId&&!linkedIds.includes(t.id)).sort((a,b)=>(a.titre||'').localeCompare(b.titre||'','fr')):[];
+ select.innerHTML='<option value="">'+(projectId?'Associer une tâche de ce projet…':'Choisis d’abord un projet…')+'</option>'+available.map(t=>'<option value="'+t.id+'">'+esc(t.titre||'Tâche sans titre')+'</option>').join('');
+ $('associateBtn').disabled=!projectId||!available.length;
 }
 async function savePoint(p){
  const projectId=refId($('pointProject').value);if(!projectId){toast('Choisis un projet pour ce point de l’ordre du jour');return;}const fields={Projet:projectId,Preparation:$('pointPreparation').value,Echanges:$('pointExchanges').value,Decisions:$('pointDecisions').value,Statut:$('pointStatus').value};
@@ -169,6 +180,10 @@ async function deletePoint(p){
 }
 async function associateTask(p){
  const id=Number($('associateTask').value);if(!id)return;
+ const projectId=refId($('pointProject').value);
+ const task=tasks.find(t=>t.id===id);
+ if(!projectId){toast('Choisis d’abord un projet pour ce point');return;}
+ if(!task||refId(task.projet)!==projectId){toast('Cette tâche ne correspond pas au projet sélectionné');refreshAvailableTaskOptions(p);return;}
  const ids=refList(p.TachesLiees);if(!ids.includes(id))ids.push(id);
  try{await grist.docApi.applyUserActions([['UpdateRecord','Reunion_OrdreDuJour',p.id,{TachesLiees:gristRefList(ids)}]]);await fetchAll();toast('Tâche associée');}
  catch(e){toast('Association impossible : '+(e.message||e));}
