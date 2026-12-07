@@ -150,11 +150,17 @@ const loadBar  = document.getElementById('loadBar');
 const skeleton = document.getElementById('skeleton');
 const skLabel  = document.getElementById('skLabel');
 let current = null;
+let frameDirty = false;
 
 // ── Relais Grist transparent (enregistré AVANT grist-plugin-api) ──
 //   enfant -> Grist : on relaie PUIS stopImmediatePropagation, pour que l'API Grist du launcher
 //   (chargée juste après) n'intercepte pas l'appel enfant et n'injecte pas d'erreur (cassait le Plan).
 window.addEventListener('message', function (event) {
+  if (event.source === frame.contentWindow && event.data?.type === 'TASKFLOW_DIRTY_STATE') {
+    frameDirty = !!event.data.dirty;
+    event.stopImmediatePropagation();
+    return;
+  }
   if (event.source === frame.contentWindow && event.data?.type === 'TASKFLOW_OPEN_TASK') {
     const taskId = Number(event.data.taskId);
     if (Number.isInteger(taskId) && taskId > 0) go('kanban', taskId);
@@ -178,6 +184,12 @@ navbar.querySelectorAll('.tab[data-id]').forEach(function (b) { b.onclick = func
 // ── Navigation ──
 function go(id, taskId) {
   if (id === current && !taskId) return;
+  if (frameDirty) {
+    const leave = window.confirm('Des modifications ne sont pas enregistrées dans Réunions.\n\nVeux-tu vraiment quitter cette page ?');
+    if (!leave) return;
+    try { frame.contentWindow.postMessage({ type: 'TASKFLOW_ALLOW_UNLOAD' }, '*'); } catch (_) {}
+    frameDirty = false;
+  }
   current = id;
   navbar.querySelectorAll('.tab[data-id]').forEach(function (t) { t.classList.toggle('active', t.dataset.id === id); });
   frame.classList.remove('visible');
@@ -185,6 +197,7 @@ function go(id, taskId) {
   skeleton.classList.add('visible');
   loadBar.classList.add('loading');
   frame.onload = function () {
+    frameDirty = false;
     loadBar.classList.remove('loading');
     skeleton.classList.remove('visible');
     frame.classList.add('visible');
