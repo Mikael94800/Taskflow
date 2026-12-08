@@ -141,7 +141,9 @@
         .task-avatar:first-child { margin-left: 0; }
         .task-avatar.more { background: var(--text-muted); }
 
-        .timeline-scroll { flex: 1; overflow: auto; }
+        .timeline-scroll { flex: 1; overflow: auto; cursor: pointer; }
+        /* Le fond du planning est interactif ; les tâches restent explicitement cliquables. */
+        .gantt-bar, .gantt-milestone { cursor: pointer; }
         .timeline-grid { position: relative; min-height: 100%; }
         .grid-row { height: var(--row-height); border-bottom: 1px solid var(--border); display: flex; }
         .grid-cell { width: var(--cell-width); min-width: var(--cell-width); border-right: 1px solid #f1f5f9; height: 100%; }
