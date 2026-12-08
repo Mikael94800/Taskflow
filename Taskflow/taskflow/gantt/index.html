@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gantt - TaskFlow v15</title>
     <script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
     <style>
         :root {
             /* Primary */
@@ -104,10 +103,6 @@
         .task-row { display: flex; align-items: center; padding: 0 12px; border-bottom: 1px solid var(--border); height: var(--row-height); gap: 8px; cursor: pointer; transition: background 0.1s; }
         .task-row:hover { background: var(--bg); }
         .task-row.selected { background: var(--primary-light); }
-        .task-row.sortable-ghost { opacity: 0.4; }
-        .task-row.sortable-chosen { background: var(--primary-light); box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
-        .drag-handle { color: var(--text-muted); cursor: grab; opacity: 0.3; font-size: 0.75rem; }
-        .task-row:hover .drag-handle { opacity: 1; }
         .task-priority-bar { width: 3px; height: 22px; border-radius: 2px; }
         .task-priority-bar.p1 { background: var(--danger); }
         .task-priority-bar.p2 { background: var(--warning); }
@@ -530,7 +525,7 @@
         .view-controls .btn { border: none; background: transparent; box-shadow: none; height: 28px; padding: 0 11px; color: var(--text-muted); }
         .view-controls .btn:hover { background: rgba(127,127,127,.08); }
         .view-controls .btn.active { background: var(--card-bg); color: var(--primary); box-shadow: var(--shadow); }
-        .sort-selector select, #colorSelect { height: 34px; border-radius: 8px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); font-size: 0.74rem; padding: 0 8px; }
+        .sort-selector select { height: 34px; border-radius: 8px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); font-size: 0.74rem; padding: 0 8px; }
         .filter-btn.has-filter, .filter-btn.active { background: var(--p-50); border-color: var(--primary); color: var(--primary); }
         .icon-btn { width: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
         .filter-count { background: var(--primary); color: #fff; border-radius: 999px; min-width: 17px; height: 17px; padding: 0 4px; font-size: 0.62rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; margin-left: 4px; }
@@ -592,15 +587,9 @@
         <div class="header-left">
             <h1><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/><rect x="3" y="4" width="8" height="4" rx="1" fill="currentColor" stroke="none"/><rect x="8" y="10" width="10" height="4" rx="1" fill="currentColor" stroke="none"/><rect x="5" y="16" width="6" height="4" rx="1" fill="currentColor" stroke="none"/></svg> Gantt</h1>
             <div class="sort-selector">
-                <select id="sortSelect" onchange="changeSortMode(this.value)">
-                    <option value="priority">Tri: Priorité</option>
-                    <option value="date">Tri: Date</option>
-                    <option value="manual">Tri: Manuel</option>
-                </select>
-            </div>
-            <div class="sort-selector">
-                <select id="colorSelect" disabled title="Chaque tâche reprend automatiquement la couleur de son projet">
-                    <option value="project">Couleur : Projet</option>
+                <select id="sortSelect" onchange="changeSortMode(this.value)" title="Ordre d’affichage des tâches">
+                    <option value="date">Tri : Date</option>
+                    <option value="project">Tri : Projet</option>
                 </select>
                 <select id="levelSelect" onchange="changeWorkLevel(this.value)" title="Niveau affiché — Tous = arbre ; Synthèses = tâches mères (parents) ; Actions = tâches sans sous-tâche (feuilles), vue aplatie">
                     <option value="all">Niveau : Tous</option>
@@ -1118,14 +1107,14 @@ const DEFAULTS_BY_VALUE = {};
         // Nul en temps normal ; toute navigation explicite le remet à nul et rend la main aux vues fixes.
         let fitWindow = null;   // { start: Date, days: number }
         let selectedTaskId = null;
-        let sortMode = localStorage.getItem('taskflow_gantt_sort') || 'priority';
-        let colorMode = 'project';
+        const savedSortMode = localStorage.getItem('taskflow_gantt_sort');
+        let sortMode = (savedSortMode === 'project' || savedSortMode === 'date') ? savedSortMode : 'date';
+        if (sortMode !== savedSortMode) localStorage.setItem('taskflow_gantt_sort', sortMode);
         // #9 niveau de travail (par widget, opt-in, defaut 'all' = arbre) : 'actions'/'parents' = vue aplatie du niveau.
         let workLevel = localStorage.getItem('taskflow_gantt_worklevel') || 'all';
         // WBS-02: état expand/collapse par tâche parente
         let expandedTasks = new Set();
         try { expandedTasks = new Set(JSON.parse(localStorage.getItem('taskflow_gantt_expanded') || '[]').map(Number).filter(n => !isNaN(n))); } catch (e) {}
-        let sortableInstance = null;
         let filters = { project: [], assignee: [], priority: [] };  // GEN-02: Arrays pour compatibilité inter-widgets
         let dragState = { active: false, type: null, taskId: null, startX: 0, originalLeft: 0, originalWidth: 0, originalStart: null, originalEnd: null };
         let panelState = { open: false, isNew: false, taskId: null, taskIndex: -1, taskList: [], editData: null };
@@ -1327,15 +1316,18 @@ const DEFAULTS_BY_VALUE = {};
             localStorage.setItem('taskflow_gantt_expanded', JSON.stringify([...expandedTasks]));
             render();
         }
-        // Tri au sein d'une fratrie selon sortMode
+        // Tri par date ou par projet (avec classement chronologique dans chaque projet).
+        function compareTasks(a, b) {
+            if (sortMode === 'project') {
+                const projectA = getProjectName(a.projet) || 'Sans projet';
+                const projectB = getProjectName(b.projet) || 'Sans projet';
+                const byProject = projectA.localeCompare(projectB, 'fr', { sensitivity: 'base' });
+                if (byProject) return byProject;
+            }
+            return (Number(a.dateDebut) || 0) - (Number(b.dateDebut) || 0);
+        }
         function sortFratrie(arr) {
-            if (sortMode === 'priority') {
-                return arr.slice().sort((a, b) => { const pa = getTaskPriority(a), pb = getTaskPriority(b); return pa !== pb ? pa - pb : (a.dateDebut || 0) - (b.dateDebut || 0); });
-            }
-            if (sortMode === 'date') {
-                return arr.slice().sort((a, b) => (a.dateDebut || 0) - (b.dateDebut || 0));
-            }
-            return arr.slice(); // 'manual' — respecte l'ordre dans tasks[]
+            return arr.slice().sort(compareTasks);
         }
         // Construit la liste aplatie des tâches visibles (DFS) avec respect filtres + expand/collapse
         // Renvoie [{task, depth, dimmed}]
@@ -1579,11 +1571,6 @@ const DEFAULTS_BY_VALUE = {};
             // la demande d'enregistrement du document à chaque changement de préférence UI.
             sortTasks(); render();
         }
-        function changeColorMode(mode) {
-            colorMode = mode;
-            localStorage.setItem('taskflow_gantt_colormode', mode);
-            render();
-        }
         // #9 : niveau de travail affiche (persistance locale par widget).
         function changeWorkLevel(v) {
             workLevel = v;
@@ -1613,10 +1600,7 @@ const DEFAULTS_BY_VALUE = {};
             }
             renderPanel(); render();
         }
-        function sortTasks() {
-            if (sortMode === 'priority') tasks.sort((a, b) => { const pa = getTaskPriority(a), pb = getTaskPriority(b); return pa !== pb ? pa - pb : (a.dateDebut || 0) - (b.dateDebut || 0); });
-            else if (sortMode === 'date') tasks.sort((a, b) => (a.dateDebut || 0) - (b.dateDebut || 0));
-        }
+        function sortTasks() { tasks.sort(compareTasks); }
         function toggleFilterMenu(id) { const m = document.querySelector('#' + id + ' .filter-menu'); const open = m.classList.contains('open'); document.querySelectorAll('.filter-menu').forEach(x => x.classList.remove('open')); if (!open) m.classList.add('open'); }
         // GEN-02: Gestion des filtres avec arrays et synchronisation
         function toggleFilter(key, val) { 
@@ -1916,7 +1900,6 @@ const DEFAULTS_BY_VALUE = {};
                 const classes = ['task-row', selected ? 'selected' : '', dimmed ? 'dimmed' : '', isParent ? 'parent' : ''].filter(Boolean).join(' ');
 
                 html += '<div class="' + classes + '" data-id="' + t.id + '" onclick="openTaskPanel(' + t.id + ')" style="padding-left:' + (12 + indent) + 'px">' +
-                    '<span class="drag-handle">☰</span>' +
                     chevron +
                     '<div class="task-priority-bar" style="background:' + getTaskColor(t) + '"></div>' +
                     '<div class="task-info">' +
@@ -1933,32 +1916,7 @@ const DEFAULTS_BY_VALUE = {};
             });
             document.getElementById('taskList').innerHTML = html;
 
-            // Sortable en mode manuel : autorisé uniquement au sein d'une fratrie (limite via check dans onEnd)
-            if (sortMode === 'manual') {
-                if (sortableInstance) sortableInstance.destroy();
-                sortableInstance = new Sortable(document.getElementById('taskList'), {
-                    animation: 150, handle: '.drag-handle', ghostClass: 'sortable-ghost', chosenClass: 'sortable-chosen',
-                    onEnd: (evt) => {
-                        const id = parseInt(evt.item.dataset.id);
-                        const movedTask = tasks.find(t => t.id === id);
-                        if (!movedTask) return;
-                        // Vérifier que le voisin visuel est dans la même fratrie, sinon annuler
-                        const newSiblingId = parseInt(evt.item.nextElementSibling?.dataset.id || evt.item.previousElementSibling?.dataset.id);
-                        const sibling = tasks.find(t => t.id === newSiblingId);
-                        if (sibling && (sibling.parentTask || null) !== (movedTask.parentTask || null)) {
-                            showToast('Le drag manuel est limité à la même fratrie', 'info');
-                            render();
-                            return;
-                        }
-                        const newIndex = evt.newIndex, oldIndex = evt.oldIndex;
-                        if (newIndex !== oldIndex) {
-                            const [moved] = tasks.splice(tasks.findIndex(t => t.id === id), 1);
-                            tasks.splice(newIndex, 0, moved);
-                            render();
-                        }
-                    }
-                });
-            }
+
         }
 
         function renderTimeline() {
@@ -3285,10 +3243,8 @@ const DEFAULTS_BY_VALUE = {};
         document.documentElement.style.setProperty('--cell-width', VIEW_CONFIG[currentView].cellWidth + 'px');
         // Initialiser le bouton vue actif depuis localStorage
         document.querySelectorAll('.view-controls .btn').forEach(b => b.classList.toggle('active', b.dataset.view === currentView));
-        // Synchroniser le <select> de tri avec sortMode restauré depuis localStorage
+        // Synchroniser le choix de tri avec la préférence locale.
         { const s = document.getElementById('sortSelect'); if (s) s.value = sortMode; }
-        // Idem pour le <select> de couleur
-        { const s = document.getElementById('colorSelect'); if (s) s.value = colorMode; }
         { const s = document.getElementById('levelSelect'); if (s) s.value = workLevel; }
         // Relancer le rendu quand le widget est redimensionné (ex: panel ouvert/fermé, fenêtre)
         new ResizeObserver(() => render()).observe(document.getElementById('timelineScroll'));
