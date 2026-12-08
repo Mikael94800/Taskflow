@@ -135,6 +135,28 @@
         .kpi-done      .kpi-value, .kpi-done_week .kpi-value, .kpi-rate .kpi-value { color: var(--success); }
         .kpi-late      .kpi-value { color: var(--danger); }
         .kpi-late-border { border-color: var(--danger) !important; background: var(--danger-light) !important; }
+        .kpi-clickable { display:block; width:100%; padding:0; border:0; background:transparent; color:inherit; text-align:left; font:inherit; cursor:pointer; border-radius:8px; }
+        .kpi-clickable:hover .kpi-label { color:var(--primary); }
+        .kpi-clickable:focus-visible { outline:2px solid var(--primary); outline-offset:5px; }
+        .kpi-click-hint { display:block; margin-top:7px; color:var(--text-light); font-size:.65rem; opacity:0; transition:opacity .15s; }
+        .component:hover .kpi-click-hint, .kpi-clickable:focus-visible .kpi-click-hint { opacity:1; }
+        .kpi-list-overlay { position:fixed; inset:0; z-index:8500; display:none; align-items:center; justify-content:center; padding:20px; background:rgba(15,23,42,.48); backdrop-filter:blur(3px); }
+        .kpi-list-overlay.open { display:flex; }
+        .kpi-list-dialog { width:min(680px,100%); max-height:min(78vh,760px); display:flex; flex-direction:column; overflow:hidden; background:var(--card-bg); color:var(--text); border:1px solid var(--border); border-radius:14px; box-shadow:var(--shadow-lg); }
+        .kpi-list-header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:15px 18px; border-bottom:1px solid var(--border); }
+        .kpi-list-heading { min-width:0; }
+        .kpi-list-title { font-size:1rem; font-weight:700; }
+        .kpi-list-subtitle { margin-top:3px; color:var(--text-muted); font-size:.75rem; }
+        .kpi-list-close { width:32px; height:32px; flex:none; border:1px solid var(--border); border-radius:8px; background:var(--card-bg); color:var(--text-muted); font-size:1.15rem; cursor:pointer; }
+        .kpi-list-content { overflow:auto; padding:10px 14px 14px; }
+        .kpi-task-row { display:flex; align-items:center; gap:10px; width:100%; padding:10px; border:0; border-radius:8px; background:transparent; color:inherit; text-align:left; cursor:pointer; }
+        .kpi-task-row:hover { background:var(--bg); }
+        .kpi-task-main { min-width:0; flex:1; }
+        .kpi-task-title { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.82rem; font-weight:600; }
+        .kpi-task-meta { display:flex; flex-wrap:wrap; gap:5px 10px; margin-top:4px; color:var(--text-muted); font-size:.7rem; }
+        .kpi-task-status { flex:none; padding:3px 7px; border-radius:6px; background:var(--surface-2); color:var(--text-muted); font-size:.68rem; }
+        .kpi-task-empty { padding:28px 12px; color:var(--text-muted); text-align:center; font-size:.82rem; }
+        @media(max-width:560px) { .kpi-list-overlay { padding:9px; } .kpi-list-dialog { max-height:86vh; } .kpi-task-status { display:none; } }
 
         /* ═════ TaskFlow v2 — couche d'harmonisation (visuel uniquement, JS intact) ═════ */
         body { -webkit-font-smoothing: antialiased; font-feature-settings: "cv05" 1, "ss01" 1; }
@@ -396,6 +418,17 @@
         <button class="btn" onclick="toggleEditMode()">✕ Terminer</button>
     </div>
     <div class="edit-panel-body" id="editPanelBody"></div>
+</div>
+
+<!-- Liste détaillée ouverte depuis les indicateurs KPI -->
+<div class="kpi-list-overlay" id="kpiListOverlay" aria-hidden="true" onclick="if(event.target===this) closeKpiTaskList()">
+    <section class="kpi-list-dialog" role="dialog" aria-modal="true" aria-labelledby="kpiListTitle">
+        <div class="kpi-list-header">
+            <div class="kpi-list-heading"><div class="kpi-list-title" id="kpiListTitle">Tâches</div><div class="kpi-list-subtitle" id="kpiListSubtitle"></div></div>
+            <button class="kpi-list-close" type="button" onclick="closeKpiTaskList()" aria-label="Fermer">×</button>
+        </div>
+        <div class="kpi-list-content" id="kpiListContent"></div>
+    </section>
 </div>
 
 <!-- Fiche de tâche : même interface et mêmes fonctions que dans le Kanban -->
@@ -1295,7 +1328,11 @@ function renderKPI(comp, ft) {
     const cls = { total:'kpi-total', inprogress:'kpi-inprogress', done:'kpi-done', done_week:'kpi-done_week', late:'kpi-late', rate:'kpi-rate' }[metric]||'';
     const lateClass = metric==='late'&&value>0 ? 'kpi-late-border' : '';
     if (lateClass) setTimeout(()=>{ const el=document.querySelector(`[data-id="${comp.id}"]`); if(el) el.classList.add(lateClass); },0);
-    return `<div class="${cls}"><div class="kpi-value">${metric==='rate'?value+'%':value}</div><div class="kpi-label">${label}</div></div>`;
+    const content = `<div class="kpi-value">${metric==='rate'?value+'%':value}</div><div class="kpi-label">${label}</div>`;
+    if (!isEditMode && ['total','inprogress','done','late'].includes(metric)) {
+        return `<button type="button" class="kpi-clickable ${cls}" onclick="openKpiTaskList('${metric}')" title="Afficher la liste des tâches correspondantes" aria-label="Afficher ${value} ${label}">${content}<span class="kpi-click-hint">Cliquer pour afficher les tâches</span></button>`;
+    }
+    return `<div class="${cls}">${content}</div>`;
 }
 
 function groupByField(ft, field) {
@@ -1728,6 +1765,81 @@ function closeTaskModal() {
 }
 window.closeTaskModal = closeTaskModal;
 
+function openKpiTaskList(metric) {
+    const ft = getFilteredTasks();
+    const today = new Date(); today.setHours(0,0,0,0);
+    let list = ft;
+    let title = '';
+    if (metric === 'total') title = 'Toutes les tâches';
+    else if (metric === 'inprogress') {
+        title = 'Tâches en cours';
+        list = ft.filter(t => !TF.isTerminal(statusCfg, getStatus(t)));
+    } else if (metric === 'done') {
+        title = 'Tâches terminées';
+        list = ft.filter(t => TF.isTerminal(statusCfg, getStatus(t)));
+    } else if (metric === 'late') {
+        title = 'Tâches en retard';
+        list = ft.filter(t => { const d=gristToDate(t.dateEcheance); return d && d < today && !TF.isTerminal(statusCfg, getStatus(t)); });
+    } else return;
+
+    const projectName = t => projects.find(p => Number(p.id) === Number(t.projet))?.nom || '';
+    const statusLabel = t => {
+        const raw = String(getStatus(t) || '');
+        return statusCfg?.byValue?.[raw]?.label || raw || 'Sans statut';
+    };
+    const dateLabel = t => {
+        const d = gristToDate(t.dateEcheance);
+        return d ? d.toLocaleDateString('fr-FR') : 'Sans échéance';
+    };
+    list = list.slice().sort((a,b) => {
+        const da=gristToDate(a.dateEcheance), db=gristToDate(b.dateEcheance);
+        if (!da && !db) return String(a.titre||'').localeCompare(String(b.titre||''),'fr');
+        if (!da) return 1;
+        if (!db) return -1;
+        return da-db;
+    });
+
+    document.getElementById('kpiListTitle').textContent = title;
+    const assigneeLabel = filters.assignes.length
+        ? (filters.assignes.length === 1 ? (team.find(m => String(m.id) === String(filters.assignes[0]))?.nom || 'Membre sélectionné') : 'Plusieurs agents sélectionnés')
+        : 'Toute l’équipe';
+    document.getElementById('kpiListSubtitle').textContent = list.length + ' tâche' + (list.length>1?'s':'') + ' · ' + assigneeLabel + ' · Filtres du dashboard appliqués';
+    const content = document.getElementById('kpiListContent');
+    if (!list.length) {
+        content.innerHTML = '<div class="kpi-task-empty">Aucune tâche dans cette catégorie avec les filtres actuels.</div>';
+    } else {
+        content.innerHTML = list.map(t => {
+            const project = projectName(t);
+            const due = dateLabel(t);
+            const dueDate = gristToDate(t.dateEcheance);
+            const overdue = dueDate && dueDate < today && !TF.isTerminal(statusCfg, getStatus(t));
+            return `<button type="button" class="kpi-task-row" onclick="openTaskFromKpiList(${Number(t.id)})">
+                <span class="list-prio p${getPriority(t)}"></span>
+                <span class="kpi-task-main">
+                    <span class="kpi-task-title">${escapeHtml(t.titre || 'Tâche sans titre')}</span>
+                    <span class="kpi-task-meta">${project ? `<span>${escapeHtml(project)}</span>` : ''}<span class="${overdue?'text-danger':''}">${overdue?'En retard · ':''}${escapeHtml(due)}</span></span>
+                </span>
+                <span class="kpi-task-status">${escapeHtml(statusLabel(t))}</span>
+            </button>`;
+        }).join('');
+    }
+    const overlay = document.getElementById('kpiListOverlay');
+    overlay.classList.add('open');
+    overlay.setAttribute('aria-hidden','false');
+}
+
+function closeKpiTaskList() {
+    const overlay = document.getElementById('kpiListOverlay');
+    if (!overlay) return;
+    overlay.classList.remove('open');
+    overlay.setAttribute('aria-hidden','true');
+}
+
+function openTaskFromKpiList(taskId) {
+    closeKpiTaskList();
+    selectTask(taskId);
+}
+
 function selectTask(id) {
     openTaskInDashboard(id);
     // En mode autonome, conserver aussi la sélection de ligne dans Grist.
@@ -1740,6 +1852,8 @@ function selectTask(id) {
 document.addEventListener('keydown', function (event) {
     if (event.key === 'Escape' && document.getElementById('taskModalOverlay')?.classList.contains('open')) {
         closeTaskModal();
+    } else if (event.key === 'Escape' && document.getElementById('kpiListOverlay')?.classList.contains('open')) {
+        closeKpiTaskList();
     }
 });
 
