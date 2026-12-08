@@ -1315,7 +1315,7 @@ const DEFAULTS_BY_VALUE = {};
             showToast('Création de l’image PNG…', 'info');
             try {
                 const { clone, styles, width, height } = _exportCloneMarkup();
-                const markup = '<div xmlns="http://www.w3.org/1999/xhtml" style="width:' + width + 'px;height:' + height + 'px;background:#fff;overflow:visible"><style>' + styles+ '</style>' + clone.outerHTML + '</div>';
+                const markup = '<div xmlns="http://www.w3.org/1999/xhtml" style="width:' + width + 'px;height:' + height + 'px;background:#fff;overflow:visible"><style>' + styles.replace(/&/g, '&amp;') + '</style>' + clone.outerHTML + '</div>';
                 const svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xhtml="http://www.w3.org/1999/xhtml" width="' + width + '" height="' + height + '"><foreignObject width="100%" height="100%">' + markup + '</foreignObject></svg>';
                 const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
                 const url = URL.createObjectURL(blob);
