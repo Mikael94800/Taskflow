@@ -141,7 +141,9 @@
         .task-avatar:first-child { margin-left: 0; }
         .task-avatar.more { background: var(--text-muted); }
 
-        .timeline-scroll { flex: 1; overflow: auto; cursor: pointer; }
+        .timeline-scroll { flex: 1; overflow: auto; cursor: grab; user-select: none; }
+        .timeline-scroll.is-dragging { cursor: grabbing; }
+        .timeline-scroll .gantt-bar, .timeline-scroll .gantt-milestone { cursor: pointer; }
         /* Le fond du planning est interactif ; les tâches restent explicitement cliquables. */
         .gantt-bar, .gantt-milestone { cursor: pointer; }
         .timeline-grid { position: relative; min-height: 100%; }
@@ -3253,6 +3255,47 @@ const DEFAULTS_BY_VALUE = {};
                 if (e.key === 'ArrowRight') navigatePanelTask(1);
             }
         });
+
+        // Défilement horizontal du Gantt par glisser-déposer sur les zones libres du planning.
+        const timelineScroll = document.getElementById('timelineScroll');
+        let ganttDrag = null;
+        let suppressGanttClick = false;
+        timelineScroll.addEventListener('mousedown', (e) => {
+            if (e.button !== 0 || e.target.closest('.gantt-bar, .gantt-milestone, .resize-handle')) return;
+            ganttDrag = { startX: e.clientX, startY: e.clientY, scrollLeft: timelineScroll.scrollLeft, moved: false };
+            document.addEventListener('mousemove', onGanttDragMove);
+            document.addEventListener('mouseup', onGanttDragEnd, { once: true });
+        });
+        function onGanttDragMove(e) {
+            if (!ganttDrag) return;
+            const dx = e.clientX - ganttDrag.startX;
+            const dy = e.clientY - ganttDrag.startY;
+            if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+                ganttDrag.moved = true;
+                timelineScroll.classList.add('is-dragging');
+            }
+            if (ganttDrag.moved) {
+                timelineScroll.scrollLeft = ganttDrag.scrollLeft - dx;
+                e.preventDefault();
+            }
+        }
+        function onGanttDragEnd() {
+            if (!ganttDrag) return;
+            if (ganttDrag.moved) {
+                suppressGanttClick = true;
+                setTimeout(() => { suppressGanttClick = false; }, 0);
+            }
+            ganttDrag = null;
+            timelineScroll.classList.remove('is-dragging');
+            document.removeEventListener('mousemove', onGanttDragMove);
+        }
+        timelineScroll.addEventListener('click', (e) => {
+            if (suppressGanttClick) {
+                e.preventDefault();
+                e.stopPropagation();
+                suppressGanttClick = false;
+            }
+        }, true);
 
         const panelOverlay = document.getElementById('panelOverlay');
         panelOverlay.addEventListener('mousedown', (e) => { overlayPointerStart = { x: e.clientX, y: e.clientY }; });
