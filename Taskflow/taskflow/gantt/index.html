@@ -373,14 +373,40 @@
         @media (max-width: 900px) { :root { --task-list-width: 200px; --cell-width: 28px; --panel-width: 360px; } }
         @media (max-width: 700px) { :root { --task-list-width: 140px; --cell-width: 24px; --panel-width: 100%; } .gantt-wrapper.panel-open { margin-right: 0; } .panel { left: 0; width: 100%; } .task-dates, .task-progress-badge { display: none; } .form-row { grid-template-columns: 1fr; } }
         
+        /* Préparation des exports PDF et PNG */
+        .export-dialog-backdrop { position: fixed; inset: 0; z-index: 3000; display: none; align-items: center; justify-content: center; padding: 20px; background: rgba(15,23,42,.48); }
+        .export-dialog-backdrop.visible { display: flex; }
+        .export-dialog { width: min(480px, 100%); background: #fff; border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 24px 70px rgba(0,0,0,.24); color: var(--text); overflow: hidden; }
+        .export-dialog-head { display:flex; align-items:flex-start; justify-content:space-between; padding:20px 22px 14px; border-bottom:1px solid var(--border); }
+        .export-dialog-head h2 { font-size:1.05rem; margin-bottom:4px; }
+        .export-dialog-head p { font-size:.78rem; color:var(--text-muted); }
+        .export-dialog-close { border:0; background:transparent; color:var(--text-muted); font-size:1.5rem; cursor:pointer; line-height:1; }
+        .export-dialog-content { padding:20px 22px; }
+        .export-date-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+        .export-date-grid label { display:flex; flex-direction:column; gap:7px; font-size:.76rem; font-weight:600; color:var(--text-muted); }
+        .export-date-grid input { width:100%; min-width:0; padding:9px 10px; border:1px solid var(--border-dark); border-radius:7px; color:var(--text); font:inherit; font-size:.85rem; background:#fff; }
+        .export-choice-title { margin:20px 0 10px; font-size:.78rem; font-weight:700; }
+        .export-check { display:flex; align-items:flex-start; gap:10px; padding:12px; border:1px solid var(--border); border-radius:8px; cursor:pointer; }
+        .export-check input { margin-top:3px; accent-color:var(--primary); }
+        .export-check span { display:flex; flex-direction:column; gap:3px; font-size:.8rem; }
+        .export-check small { color:var(--text-muted); font-size:.72rem; }
+        .export-help { margin-top:12px; color:var(--text-muted); font-size:.72rem; line-height:1.5; }
+        .export-dialog-actions { display:flex; justify-content:flex-end; gap:8px; padding:14px 22px 18px; border-top:1px solid var(--border); }
+        @media (max-width:520px) { .export-date-grid { grid-template-columns:1fr; } .export-dialog-actions { flex-wrap:wrap; } }
+
         /* GEN-03: Export Print/PDF */
         @media print {
-            body { background: white !important; }
-            .header, .panel, .demo-badge { display: none !important; }
-            .gantt-wrapper { margin: 0 !important; height: auto !important; }
-            .gantt-container { overflow: visible !important; }
-            .task-list-scroll, .timeline-scroll { overflow: visible !important; height: auto !important; }
+            html, body { height: auto !important; min-height: 0 !important; overflow: visible !important; background: white !important; }
+            body { display: block !important; }
+            .header, .filter-chips, .panel, .panel-overlay, .demo-badge, .tooltip, .toast-container, .save-indicator, .export-dialog-backdrop { display: none !important; }
+            .main-content { display: block !important; overflow: visible !important; height: auto !important; }
+            .gantt-wrapper { display: flex !important; width: 100% !important; min-width: 0 !important; margin: 0 !important; height: auto !important; overflow: visible !important; }
+            .gantt-body { display: flex !important; flex: none !important; height: auto !important; min-height: 0 !important; overflow: visible !important; }
+            .task-list, .timeline-scroll, .timeline-header-scroll { overflow: visible !important; height: auto !important; }
+            .task-list { flex: 0 0 var(--task-list-width) !important; }
+            .timeline-scroll { flex: 1 1 auto !important; }
             .gantt-bar, .gantt-milestone { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+            .tree-chevron { display: none !important; }
             @page { size: landscape; margin: 1cm; }
         }
         /* Responsive pour header unifié */
@@ -621,8 +647,8 @@
             <div class="filter-dropdown" id="moreDropdown">
                 <button class="btn icon-btn" onclick="toggleFilterMenu('moreDropdown')" title="Plus d'actions"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"></circle><circle cx="12" cy="12" r="1.7"></circle><circle cx="19" cy="12" r="1.7"></circle></svg></button>
                 <div class="filter-menu" id="moreDropdownMenu" style="right:0;left:auto;min-width:200px">
-                    <div class="filter-option" onclick="exportPrint()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg> Imprimer / PDF</div>
-                    <div class="filter-option" onclick="exportPNG()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg> Image PNG</div>
+                    <div class="filter-option" onclick="openExportDialog('pdf')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg> Imprimer / PDF</div>
+                    <div class="filter-option" onclick="openExportDialog('png')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg> Image PNG</div>
                 </div>
             </div>
             <button class="btn primary" onclick="openCreatePanel()">+ Tâche</button>
@@ -656,6 +682,29 @@
             <div class="panel-header" id="panelHeader"></div>
             <div class="panel-content" id="panelContent"></div>
             <div class="panel-footer" id="panelFooter"></div>
+        </div>
+    </div>
+
+
+    <div class="export-dialog-backdrop" id="exportDialog" role="dialog" aria-modal="true" aria-labelledby="exportDialogTitle">
+        <div class="export-dialog">
+            <div class="export-dialog-head">
+                <div><h2 id="exportDialogTitle">Préparer l’export</h2><p id="exportFormatLabel">PDF / impression</p></div>
+                <button class="export-dialog-close" type="button" onclick="closeExportDialog()" aria-label="Fermer">×</button>
+            </div>
+            <div class="export-dialog-content">
+                <div class="export-date-grid">
+                    <label>Date de début<input id="exportStartDate" type="date"></label>
+                    <label>Date de fin<input id="exportEndDate" type="date"></label>
+                </div>
+                <div class="export-choice-title">Contenu du Gantt</div>
+                <label class="export-check"><input id="exportParentsOnly" type="checkbox"><span><strong>Uniquement les tâches principales</strong><small>Masquer toutes les sous-tâches associées</small></span></label>
+                <p class="export-help">Les tâches qui chevauchent la période choisie seront conservées, avec leurs barres limitées à cette période.</p>
+            </div>
+            <div class="export-dialog-actions">
+                <button class="btn" type="button" onclick="closeExportDialog()">Annuler</button>
+                <button class="btn primary" type="button" onclick="exportFromDialog()">Prévisualiser / exporter</button>
+            </div>
         </div>
     </div>
 
@@ -1143,54 +1192,159 @@ const DEFAULTS_BY_VALUE = {};
 
         function showToast(msg, type = 'info') { const c = document.getElementById('toastContainer'); const t = document.createElement('div'); t.className = 'toast ' + type; t.textContent = msg; c.appendChild(t); setTimeout(() => t.remove(), 3000); }
         
-        // GEN-03: Export functions
-        // WBS-02: déplie toute la hiérarchie temporairement pour l'export, retourne l'état précédent
-        function _expandAllForExport() {
-            const prev = new Set(expandedTasks);
-            for (const t of tasks) if (hasChildren(t)) expandedTasks.add(t.id);
-            render();
-            return prev;
-        }
-        function _restoreExpandState(prev) { expandedTasks = prev; render(); }
-        function exportPrint() {
-            document.querySelectorAll('.filter-menu').forEach(m => m.classList.remove('open'));
-            const prev = _expandAllForExport();
-            setTimeout(() => { window.print(); setTimeout(() => _restoreExpandState(prev), 500); }, 200);
-        }
+        // GEN-03: préparation commune des exports PDF et PNG
+        let exportState = null;
+        let exportPreviousExpanded = null;
+        let exportPreviousCellWidth = null;
 
-        async function exportPNG() {
-            document.querySelectorAll('.filter-menu').forEach(m => m.classList.remove('open'));
-            showToast('Préparation export...', 'info');
-
-            // Load html2canvas dynamically
-            if (!window.html2canvas) {
-                const script = document.createElement('script');
-                script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
-                document.head.appendChild(script);
-                await new Promise(resolve => script.onload = resolve);
+        function localDateInput(d) {
+            return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        }
+        function openExportDialog(format) {
+            const start = getViewStartDate();
+            const days = getTotalDays();
+            document.getElementById('exportStartDate').value = localDateInput(start);
+            document.getElementById('exportEndDate').value = localDateInput(addDays(start, Math.max(0, days - 1)));
+            document.getElementById('exportFormatLabel').textContent = format === 'pdf' ? 'PDF / impression' : 'Image PNG';
+            document.getElementById('exportDialog').dataset.format = format;
+            document.getElementById('exportParentsOnly').checked = false;
+            document.getElementById('exportDialog').classList.add('visible');
+        }
+        function closeExportDialog() {
+            document.getElementById('exportDialog').classList.remove('visible');
+        }
+        function exportFromDialog() {
+            const startValue = document.getElementById('exportStartDate').value;
+            const endValue = document.getElementById('exportEndDate').value;
+            if (!startValue || !endValue || endValue < startValue) {
+                showToast('La date de fin doit être postérieure ou égale à la date de début.', 'error');
+                return;
             }
+            const format = document.getElementById('exportDialog').dataset.format;
+            const start = new Date(startValue + 'T00:00:00');
+            const end = new Date(endValue + 'T00:00:00');
+            exportState = {
+                start: start,
+                days: getDaysDiff(start, end) + 1,
+                parentsOnly: document.getElementById('exportParentsOnly').checked
+            };
+            exportPreviousExpanded = new Set(expandedTasks);
+            if (!exportState.parentsOnly) {
+                for (const t of tasks) if (hasChildren(t)) expandedTasks.add(t.id);
+            }
+            closeExportDialog();
+            document.querySelectorAll('.filter-menu').forEach(m => m.classList.remove('open'));
+            render();
+            if (format === 'pdf') {
+                showToast('Préparation de l’aperçu PDF…', 'info');
+                let restored = false;
+                const restore = () => {
+                    if (restored) return;
+                    restored = true;
+                    window.removeEventListener('afterprint', restore);
+                    _restoreExportView();
+                };
+                window.addEventListener('afterprint', restore);
+                setTimeout(() => {
+                    try { window.print(); }
+                    catch (e) { console.error('Impression:', e); showToast('Impossible d’ouvrir l’aperçu PDF.', 'error'); restore(); }
+                }, 250);
+                // Secours pour les navigateurs qui ne déclenchent pas afterprint.
+                setTimeout(restore, 30000);
+            } else {
+                exportPNGPrepared();
+            }
+        }
+        function _restoreExportView() {
+            expandedTasks = exportPreviousExpanded || new Set();
+            exportPreviousExpanded = null;
+            exportState = null;
+            render();
+        }
 
-            const prev = _expandAllForExport();
-            await new Promise(r => setTimeout(r, 100)); // attendre re-render
+        function _exportCloneMarkup() {
+            const source = document.getElementById('ganttWrapper');
+            const clone = source.cloneNode(true);
+            const taskWidth = source.querySelector('#taskList').scrollWidth || source.querySelector('#taskList').offsetWidth;
+            const timelineWidth = source.querySelector('#timelineGrid').scrollWidth || source.querySelector('#timelineGrid').offsetWidth;
+            const rowsHeight = Math.max(1, currentVisible.length) * 44;
+            const fullWidth = taskWidth + timelineWidth;
+            const fullHeight = source.querySelector('.gantt-header').offsetHeight + rowsHeight + source.querySelector('.legend').offsetHeight;
+
+            clone.style.width = fullWidth + 'px';
+            clone.style.height = fullHeight + 'px';
+            clone.style.minWidth = fullWidth + 'px';
+            clone.style.flex = 'none';
+            clone.style.overflow = 'visible';
+            clone.querySelector('.gantt-header').style.width = fullWidth + 'px';
+            clone.querySelector('.gantt-body').style.height = rowsHeight + 'px';
+            clone.querySelector('.gantt-body').style.minHeight = rowsHeight + 'px';
+            clone.querySelector('.gantt-body').style.flex = 'none';
+            clone.querySelector('.gantt-body').style.overflow = 'visible';
+            clone.querySelector('#taskList').style.height = rowsHeight + 'px';
+            clone.querySelector('#taskList').style.overflow = 'visible';
+            clone.querySelector('#timelineScroll').style.width = timelineWidth + 'px';
+            clone.querySelector('#timelineScroll').style.height = rowsHeight + 'px';
+            clone.querySelector('#timelineScroll').style.overflow = 'visible';
+            clone.querySelector('#timelineGrid').style.width = timelineWidth + 'px';
+            clone.querySelector('#timelineGrid').style.height = rowsHeight + 'px';
+            clone.querySelectorAll('.task-row, .grid-row').forEach(el => { el.style.breakInside = 'avoid'; });
+            clone.querySelectorAll('.tree-chevron').forEach(el => { el.style.display = 'none'; });
+            clone.querySelectorAll('.gantt-bar .resize-handle').forEach(el => el.remove());
+            clone.querySelectorAll('.task-row').forEach(el => { el.style.cursor = 'default'; });
+            clone.querySelectorAll('.gantt-bar, .gantt-milestone').forEach(el => { el.style.cursor = 'default'; el.style.transform = 'none'; });
+            const overlay = clone.querySelector('#ganttOverlay');
+            if (overlay) overlay.remove();
+
+            const rootStyle = getComputedStyle(document.documentElement);
+            for (let i = 0; i < rootStyle.length; i++) {
+                const name = rootStyle[i];
+                if (name.startsWith('--')) clone.style.setProperty(name, rootStyle.getPropertyValue(name));
+            }
+            clone.style.fontFamily = getComputedStyle(document.body).fontFamily;
+            clone.style.background = '#ffffff';
+            const styles = Array.from(document.querySelectorAll('style')).map(el => el.textContent).join('\n');
+            return { clone, styles, width: fullWidth, height: fullHeight };
+        }
+
+        async function exportPNGPrepared() {
+            showToast('Création de l’image PNG…', 'info');
             try {
-                const element = document.getElementById('ganttWrapper');
-                const canvas = await html2canvas(element, {
-                    backgroundColor: '#ffffff',
-                    scale: 2,
-                    logging: false,
-                    useCORS: true
-                });
-
-                const link = document.createElement('a');
-                link.download = 'gantt-' + new Date().toISOString().split('T')[0] + '.png';
-                link.href = canvas.toDataURL('image/png');
-                link.click();
-                showToast('Export PNG réussi', 'success');
+                const { clone, styles, width, height } = _exportCloneMarkup();
+                const markup = '<div xmlns="http://www.w3.org/1999/xhtml" style="width:' + width + 'px;height:' + height + 'px;background:#fff;overflow:visible"><style>' + styles.replace(/<\\/style/gi, '<\\\\/style') + '</style>' + clone.outerHTML + '</div>';
+                const svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xhtml="http://www.w3.org/1999/xhtml" width="' + width + '" height="' + height + '"><foreignObject width="100%" height="100%">' + markup + '</foreignObject></svg>';
+                const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                try {
+                    const img = new Image();
+                    await new Promise((resolve, reject) => {
+                        img.onload = resolve;
+                        img.onerror = () => reject(new Error('Le navigateur n’a pas pu convertir le Gantt en image.'));
+                        img.src = url;
+                    });
+                    const scale = 2;
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.ceil(width * scale);
+                    canvas.height = Math.ceil(height * scale);
+                    const ctx = canvas.getContext('2d');
+                    if (!ctx) throw new Error('Canvas indisponible.');
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    ctx.scale(scale, scale);
+                    ctx.drawImage(img, 0, 0, width, height);
+                    const link = document.createElement('a');
+                    link.download = 'gantt-' + localDateInput(exportState.start) + '-au-' + localDateInput(addDays(exportState.start, exportState.days - 1)) + '.png';
+                    link.href = canvas.toDataURL('image/png');
+                    link.click();
+                    showToast('Export PNG téléchargé.', 'success');
+                } finally {
+                    URL.revokeObjectURL(url);
+                }
             } catch (e) {
-                console.error('Export error:', e);
-                showToast('Erreur export PNG', 'error');
+                console.error('Export PNG:', e);
+                showToast('L’export PNG a échoué : ' + (e?.message || e), 'error');
             } finally {
-                _restoreExpandState(prev);
+                _restoreExportView();
             }
         }
         function showSaveIndicator() { const el = document.getElementById('saveIndicator'); el.classList.add('visible'); clearTimeout(saveTimeout); saveTimeout = setTimeout(() => el.classList.remove('visible'), 1500); }
@@ -1332,7 +1486,28 @@ const DEFAULTS_BY_VALUE = {};
         // Construit la liste aplatie des tâches visibles (DFS) avec respect filtres + expand/collapse
         // Renvoie [{task, depth, dimmed}]
         function buildVisibleTasks() {
-            const filtered = getFilteredTasks();
+            let filtered = getFilteredTasks();
+            if (exportState) {
+                const overlaps = (t) => {
+                    let start = gristToDate(t.dateDebut), end = gristToDate(t.dateEcheance);
+                    if ((!start || !end) && hasChildren(t)) {
+                        const agg = aggregateDates(t);
+                        if (!start) start = gristToDate(agg.start);
+                        if (!end) end = gristToDate(agg.end);
+                    }
+                    if (!start && !end) return false;
+                    if (!start) start = end;
+                    if (!end) end = start;
+                    const rangeEnd = addDays(exportState.start, exportState.days);
+                    return end >= exportState.start && start < rangeEnd;
+                };
+                filtered = filtered.filter(overlaps);
+                // Mode synthétique : toutes les tâches de premier niveau, sans leurs sous-tâches.
+                if (exportState.parentsOnly) {
+                    return filtered.filter(t => !t.parentTask || !tasks.some(p => p.id === t.parentTask))
+                        .map(t => ({ task: t, depth: 0, dimmed: false }));
+                }
+            }
             // #9 : niveau != 'all' -> vue APLATIE du niveau (pas d'arbre), coherent avec le Kanban.
             if (workLevel === 'actions') return filtered.filter(t => !hasChildren(t)).map(t => ({ task: t, depth: 0, dimmed: false }));
             if (workLevel === 'parents') return filtered.filter(t => hasChildren(t)).map(t => ({ task: t, depth: 0, dimmed: false }));
@@ -1345,7 +1520,7 @@ const DEFAULTS_BY_VALUE = {};
                     branchTasks.add(cur.id);
                     cur = cur.parentTask ? tasks.find(x => x.id === cur.parentTask) : null;
                 }
-                for (const d of getAllDescendants(t.id)) branchTasks.add(d.id);
+                if (!exportState) for (const d of getAllDescendants(t.id)) branchTasks.add(d.id);
             }
             // Racines (tâches sans parent existant)
             const rootsAll = tasks.filter(t => !t.parentTask || !tasks.find(x => x.id === t.parentTask));
@@ -1710,6 +1885,22 @@ const DEFAULTS_BY_VALUE = {};
         function computeEffectiveRange() {
             const ft = getFilteredTasks();
             const cfg = VIEW_CONFIG[currentView];
+            if (exportState) {
+                effectiveStart = new Date(exportState.start.getTime());
+                effectiveDays = Math.max(1, exportState.days);
+                const end = addDays(effectiveStart, effectiveDays);
+                let cells = effectiveDays;
+                if (cfg.unit === 'week') cells = Math.max(1, Math.ceil(effectiveDays / 7));
+                else if (cfg.unit === 'month') cells = Math.max(1, (end.getFullYear() - effectiveStart.getFullYear()) * 12 + end.getMonth() - effectiveStart.getMonth() + (end.getDate() > 1 ? 1 : 0));
+                else if (cfg.unit === 'quarter') {
+                    const months = (end.getFullYear() - effectiveStart.getFullYear()) * 12 + end.getMonth() - effectiveStart.getMonth() + (end.getDate() > 1 ? 1 : 0);
+                    cells = Math.max(1, Math.ceil(months / 3));
+                }
+                effectiveCellWidth = cfg.cellWidth;
+                effectivePxPerDay = (cells * effectiveCellWidth) / effectiveDays;
+                document.documentElement.style.setProperty('--cell-width', effectiveCellWidth + 'px');
+                return;
+            }
             const vStart = getViewStartDate();
             const vDays = getTotalDays();
 
