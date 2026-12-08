@@ -599,11 +599,8 @@
                 </select>
             </div>
             <div class="sort-selector">
-                <select id="colorSelect" onchange="changeColorMode(this.value)" title="Couleur des barres">
-                    <option value="priority">Couleur: Priorité</option>
-                    <option value="project">Couleur: Projet</option>
-                    <option value="assignee">Couleur: Assigné</option>
-                    <option value="status">Couleur: Statut</option>
+                <select id="colorSelect" disabled title="Chaque tâche reprend automatiquement la couleur de son projet">
+                    <option value="project">Couleur : Projet</option>
                 </select>
                 <select id="levelSelect" onchange="changeWorkLevel(this.value)" title="Niveau affiché — Tous = arbre ; Synthèses = tâches mères (parents) ; Actions = tâches sans sous-tâche (feuilles), vue aplatie">
                     <option value="all">Niveau : Tous</option>
@@ -1122,7 +1119,7 @@ const DEFAULTS_BY_VALUE = {};
         let fitWindow = null;   // { start: Date, days: number }
         let selectedTaskId = null;
         let sortMode = localStorage.getItem('taskflow_gantt_sort') || 'priority';
-        let colorMode = localStorage.getItem('taskflow_gantt_colormode') || 'priority';
+        let colorMode = 'project';
         // #9 niveau de travail (par widget, opt-in, defaut 'all' = arbre) : 'actions'/'parents' = vue aplatie du niveau.
         let workLevel = localStorage.getItem('taskflow_gantt_worklevel') || 'all';
         // WBS-02: état expand/collapse par tâche parente
@@ -1225,16 +1222,10 @@ const DEFAULTS_BY_VALUE = {};
         const getTeamMemberColor = (id) => { const m = team.find(x => x.id === id); return m?.couleur || '#3e5de7'; };
         const getInitials = (n) => n ? n.split(' ').map(x => x[0]).join('').toUpperCase().slice(0, 2) : '?';
 
-        // Couleur d'une tâche selon le mode courant, avec override individuel (task.couleur)
+        // La couleur de chaque tâche est exclusivement héritée de son projet.
+        // Les tâches sans projet utilisent une teinte neutre.
         function getTaskColor(t) {
-            if (t?.couleur && /^#[0-9a-f]{3,8}$/i.test(t.couleur)) return t.couleur;
-            switch (colorMode) {
-                case 'project': return t?.projet ? getProjectColor(t.projet) : '#94a3b8';
-                case 'assignee': { const a = getAssigneesArray(t); return a.length ? getTeamMemberColor(a[0]) : '#94a3b8'; }
-                case 'status': return TF.getStatus(statusCfg, t?.statut || statusCfg.firstValue).fillColor;
-                case 'priority':
-                default: return PRIORITY_COLORS[getTaskPriority(t)];
-            }
+            return t?.projet ? getProjectColor(t.projet) : '#94a3b8';
         }
         function getTaskBarGradient(t) {
             const c = getTaskColor(t);
@@ -1725,18 +1716,8 @@ const DEFAULTS_BY_VALUE = {};
             const el = document.getElementById('ganttLegend');
             if (!el) return;
             const item = (color, label) => '<div class="legend-item"><div class="legend-color" style="background:' + color + '"></div>' + label + '</div>';
-            let html = '';
-            if (colorMode === 'priority') {
-                html = item(PRIORITY_COLORS[1], 'Critique') + item(PRIORITY_COLORS[2], 'Haute') + item(PRIORITY_COLORS[3], 'Moyenne') + item(PRIORITY_COLORS[4], 'Basse');
-            } else if (colorMode === 'status') {
-                html = statusCfg.list.map(s => item(s.fillColor, s.label)).join('');
-            } else if (colorMode === 'project') {
-                const visible = projects.filter(p => p.actif !== false).slice(0, 8);
-                html = visible.map(p => item(p.couleur || '#64748b', escapeHtml(p.nom))).join('');
-            } else if (colorMode === 'assignee') {
-                const visible = team.filter(m => m.actif !== false).slice(0, 8);
-                html = visible.map(m => item(getTeamMemberColor(m.id), escapeHtml(m.nom))).join('');
-            }
+            const visible = projects.filter(p => p.actif !== false).slice(0, 8);
+            let html = visible.map(p => item(p.couleur || '#64748b', escapeHtml(p.nom))).join('');
             html += '<div class="legend-separator"></div><div class="legend-item"><div class="legend-milestone"></div>Jalon</div>';
             el.innerHTML = html;
         }
@@ -1913,7 +1894,6 @@ const DEFAULTS_BY_VALUE = {};
 
             let html = '';
             currentVisible.forEach(({ task: t, depth, dimmed }) => {
-                const p = getTaskPriority(t);
                 const isParent = hasChildren(t);
                 // Dates affichées : agrégées si parent sans dates propres, sinon dates du parent
                 let start = gristToDate(t.dateDebut), end = gristToDate(t.dateEcheance);
@@ -1938,7 +1918,7 @@ const DEFAULTS_BY_VALUE = {};
                 html += '<div class="' + classes + '" data-id="' + t.id + '" onclick="openTaskPanel(' + t.id + ')" style="padding-left:' + (12 + indent) + 'px">' +
                     '<span class="drag-handle">☰</span>' +
                     chevron +
-                    '<div class="task-priority-bar p' + p + '"></div>' +
+                    '<div class="task-priority-bar" style="background:' + getTaskColor(t) + '"></div>' +
                     '<div class="task-info">' +
                         '<div class="task-name">' + (jalon ? '◆ ' : '') + (escapeHtml(t.titre) || 'Sans titre') + '</div>' +
                         '<div class="task-meta">' +
@@ -2076,7 +2056,6 @@ const DEFAULTS_BY_VALUE = {};
                 if (isParent && (!tStart || !tEnd)) { const agg = aggregateDates(t); if (!tStart) tStart = gristToDate(agg.start); if (!tEnd) tEnd = gristToDate(agg.end); }
                 if (!tStart || !tEnd) return;
 
-                const p = getTaskPriority(t);
                 const jalon = isJalon(t);
                 const top = idx * 44 + 10;
                 const startOffset = getDaysDiff(start, tStart);
@@ -2090,7 +2069,7 @@ const DEFAULTS_BY_VALUE = {};
 
                 if (jalon) {
                     const m = document.createElement('div');
-                    m.className = 'gantt-milestone p' + p + (selected ? ' selected' : '') + (dimmed ? ' dimmed' : '');
+                    m.className = 'gantt-milestone' + (selected ? ' selected' : '') + (dimmed ? ' dimmed' : '');
                     m.dataset.id = t.id;
                     m.style.left = Math.max(0, left + Math.round(pxPerDay / 2) - 7) + 'px';
                     m.style.top = top + 'px';
@@ -2105,7 +2084,7 @@ const DEFAULTS_BY_VALUE = {};
                     const barWidth = Math.max(width - (barLeft - left), 12);
                     const isNarrow = barWidth < 60;
                     const progVal = isParent ? aggregateProgress(t) : (t.progression || 0);
-                    bar.className = 'gantt-bar p' + p + (selected ? ' selected' : '') + (isNarrow ? ' narrow-bar' : '') + (isParent ? ' parent' : '') + (dimmed ? ' dimmed' : '');
+                    bar.className = 'gantt-bar' + (selected ? ' selected' : '') + (isNarrow ? ' narrow-bar' : '') + (isParent ? ' parent' : '') + (dimmed ? ' dimmed' : '');
                     bar.dataset.id = t.id;
                     bar.style.left = barLeft + 'px';
                     bar.style.top = top + 'px';
@@ -2493,12 +2472,7 @@ const DEFAULTS_BY_VALUE = {};
                                   '</select>') +
                         '</div></div>'
                         : '') +
-                    '<div class="prop-row"><span class="prop-label">Couleur</span><div class="prop-value"><div style="display:flex;gap:8px;align-items:center">' +
-                        '<input type="color" value="' + (data.couleur || getTaskColor(data)) + '" onchange="updateField(\'couleur\', this.value)" style="width:36px;height:28px;border:1px solid var(--border);border-radius:6px;cursor:pointer;padding:2px">' +
-                        (data.couleur
-                            ? '<button class="btn" style="padding:4px 10px;font-size:0.72rem" onclick="updateField(\'couleur\', null)">Réinitialiser</button>'
-                            : '<span style="font-size:0.72rem;color:var(--text-muted)">Héritée du mode « ' + colorMode + ' »</span>') +
-                    '</div></div></div>' +
+
                     '<div class="prop-row"><span class="prop-label">' + assignLabel + '</span><div class="prop-value">' +
                         (data.assignees.length ? '<div class="asg-list">' + data.assignees.map(function(id){ var nm=getTeamMemberName(id)||'?'; var initials=nm.split(' ').filter(Boolean).map(function(w){return w[0];}).slice(0,2).join('').toUpperCase(); var mem=team.find(function(x){return x.id===id;}); return '<div class="asg"><span class="asg-ava" style="background:'+getTeamMemberColor(id)+'">'+escapeHtml(initials)+'</span><span class="an">'+escapeHtml(nm)+'</span>'+(mem&&mem.role?'<span class="ar">'+escapeHtml(mem.role)+'</span>':'')+'<button class="asg-x" title="Retirer" onclick="removeAssignee('+id+')">×</button></div>'; }).join('') + '</div>' : '') +
                         '<div class="multi-select" id="assigneesSelect"><button class="addbtn" onclick="toggleMultiSelect(\'assigneesSelect\')"><span style="font-size:1rem;line-height:1">+</span> ' + (data.type === 'reunion' ? 'Ajouter un participant' : 'Assigner un membre') + '</button><div class="multi-select-dropdown">' + (assigneesOptions || '<div class="multi-select-empty">Aucun membre</div>') + '</div></div>' +
