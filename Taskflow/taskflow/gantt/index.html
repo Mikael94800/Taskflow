@@ -403,6 +403,7 @@
             .gantt-wrapper { display: flex !important; width: 100% !important; min-width: 0 !important; margin: 0 !important; height: auto !important; overflow: visible !important; }
             .gantt-body { display: flex !important; flex: none !important; height: auto !important; min-height: 0 !important; overflow: visible !important; }
             .task-list, .timeline-scroll, .timeline-header-scroll { overflow: visible !important; height: auto !important; }
+            .timeline-grid { overflow: hidden !important; }
             .task-list { flex: 0 0 var(--task-list-width) !important; }
             .timeline-scroll { flex: 1 1 auto !important; }
             .gantt-bar, .gantt-milestone { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
@@ -1288,6 +1289,9 @@ const DEFAULTS_BY_VALUE = {};
             clone.querySelector('#timelineScroll').style.overflow = 'visible';
             clone.querySelector('#timelineGrid').style.width = timelineWidth + 'px';
             clone.querySelector('#timelineGrid').style.height = rowsHeight + 'px';
+            clone.querySelector('#timelineGrid').style.overflow = 'hidden';
+            clone.querySelector('#timelineHeaderScroll').style.width = timelineWidth + 'px';
+            clone.querySelector('#timelineHeaderScroll').style.overflow = 'visible';
             clone.querySelectorAll('.task-row, .grid-row').forEach(el => { el.style.breakInside = 'avoid'; });
             clone.querySelectorAll('.tree-chevron').forEach(el => { el.style.display = 'none'; });
             clone.querySelectorAll('.gantt-bar .resize-handle').forEach(el => el.remove());
