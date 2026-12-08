@@ -166,7 +166,7 @@ function renderPointEditor(p,projectOptions){
 function renderReport(m,points){
  const blocks=points.map(p=>{
  const title=projectName(p.Projet);
- return '<article class="report-item"><h3>'+esc(p.Ordre)+'. '+esc(title)+' <span class="pill">'+esc(p.Statut||'À traiter')+'</span></h3>'+
+ return '<article class="report-item" data-report-point="'+p.id+'"><h3>'+esc(p.Ordre)+'. '+esc(title)+' <span class="pill">'+esc(p.Statut||'À traiter')+'</span></h3>'+
  (p.Preparation?'<div class="report-label">Préparation</div><p>'+esc(p.Preparation)+'</p>':'')+
  (p.Echanges?'<div class="report-label">Échanges</div><p>'+esc(p.Echanges)+'</p>':'')+
  (p.Decisions?'<div class="report-label">Décisions</div><p>'+esc(p.Decisions)+'</p>':'')+
@@ -204,12 +204,21 @@ async function addPoint(){
  selectedPointId=Array.isArray(result)?Number(result[0]):Number(result);await fetchAll();if(!Number.isFinite(selectedPointId)||!agenda.some(x=>x.id===selectedPointId)){const newest=agenda.filter(x=>refId(x.Reunion)===selectedMeetingId).sort((a,b)=>Number(b.Ordre||0)-Number(a.Ordre||0))[0];selectedPointId=newest?.id||null;render();}toast('Point ajouté à l’ordre du jour');
  }catch(e){toast('Ajout impossible : '+(e.message||e));}
 }
+function updatePointProjectTitle(p){
+ const select=$('pointProject');
+ const option=select&&select.options[select.selectedIndex];
+ const name=select&&select.value&&option?option.textContent.trim():'Projet non renseigné';
+ const title='Point n° '+(p.Ordre||'')+' · '+name;
+ const heading=$('pointHeading');if(heading)heading.textContent=title;
+ const row=document.querySelector('.agenda-row[data-point="'+p.id+'"] .agenda-project');if(row)row.textContent=name;
+ const report=document.querySelector('[data-report-point="'+p.id+'"] h3');if(report){const pill=report.querySelector('.pill');report.textContent=(p.Ordre||'')+'. '+name+' ';if(pill)report.appendChild(pill);}
+}
 function wirePoint(p){
  $('pointProject').value=refId(p.Projet)||'';
  $('savePointNowBtn').onclick=async()=>{try{storeCurrentPointDraft();await flushPointDraft(p.id);toast('Point enregistré');}catch(e){showPointSaveState('error','Échec de l’enregistrement — clique sur « Réessayer »');toast('Enregistrement impossible : '+(e.message||e));}};
  if(pointDrafts.has(p.id))showPointSaveState('pending');
  refreshAvailableTaskOptions(p);
- $('pointProject').addEventListener('change',()=>{refreshAvailableTaskOptions(p);$('pointHeading').textContent='Point n° '+(p.Ordre||'')+' · '+projectName($('pointProject').value);});
+ $('pointProject').addEventListener('change',()=>{refreshAvailableTaskOptions(p);updatePointProjectTitle(p);});
  $('deletePointBtn').onclick=()=>deletePoint(p);
  $('associateBtn').onclick=()=>associateTask(p);
  $('newTaskBtn').onclick=()=>openTaskModal(null,p);
