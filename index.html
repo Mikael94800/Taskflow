@@ -130,7 +130,7 @@ body { display: flex; flex-direction: column; background: var(--bg); }
 // ── Config (auto local / prod) ─────────────────────────────────────
 const LOCAL = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 const PROD = 'https://mikael94800.github.io/Taskflow/Taskflow/taskflow/';
-const BUILD_VERSION = 'v2026.12.08.12';
+const BUILD_VERSION = 'v2026.12.08.13';
 // dev : tasks_app/<id>.html ; whiteboard est dans projects/whiteboard/. prod : taskflow/<id>/
 function urlFor(id, taskId) {
   const base = id === 'whiteboard'
@@ -159,6 +159,7 @@ const skLabel  = document.getElementById('skLabel');
 let current = null;
 let frameDirty = false;
 let pendingNavigation = null;
+let waitingForMeetingFlush = false;
 
 // ── Relais Grist transparent (enregistré AVANT grist-plugin-api) ──
 //   enfant -> Grist : on relaie PUIS stopImmediatePropagation, pour que l'API Grist du launcher
@@ -166,6 +167,16 @@ let pendingNavigation = null;
 window.addEventListener('message', function (event) {
   if (event.source === frame.contentWindow && event.data?.type === 'TASKFLOW_DIRTY_STATE') {
     frameDirty = !!event.data.dirty;
+    event.stopImmediatePropagation();
+    return;
+  }
+  if (event.source === frame.contentWindow && event.data?.type === 'TASKFLOW_FLUSH_COMPLETE') {
+    if (waitingForMeetingFlush) {
+      waitingForMeetingFlush = false;
+      const next = pendingNavigation; pendingNavigation = null;
+      if (event.data.ok && next) navigate(next.id, next.taskId);
+      else if (!event.data.ok) alert("La sauvegarde du point de réunion a échoué. La navigation est annulée pour éviter de perdre tes modifications.");
+    }
     event.stopImmediatePropagation();
     return;
   }
@@ -192,6 +203,13 @@ navbar.querySelectorAll('.tab[data-id]').forEach(function (b) { b.onclick = func
 // ── Navigation ──
 function go(id, taskId) {
   if (id === current && !taskId) return;
+  if (current === 'reunions') {
+    pendingNavigation = { id, taskId };
+    waitingForMeetingFlush = true;
+    try { frame.contentWindow.postMessage({ type: 'TASKFLOW_FLUSH_BEFORE_NAVIGATION' }, '*'); }
+    catch (_) { waitingForMeetingFlush = false; pendingNavigation = null; alert("Impossible de vérifier la sauvegarde de la réunion. Réessaie."); }
+    return;
+  }
   if (frameDirty) {
     pendingNavigation = { id, taskId };
     document.getElementById('leaveConfirm').classList.add('open');
