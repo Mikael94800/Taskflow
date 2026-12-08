@@ -1139,7 +1139,7 @@ const DEFAULTS_BY_VALUE = {};
         // UTILITIES
         // ═══════════════════════════════════════════════════════════════════════
         const escapeHtml = (t) => { if (!t) return ''; const d = document.createElement('div'); d.textContent = t; return d.innerHTML; };
-        const gristToDate = (ts) => { if (ts == null || ts === '') return null; const n = Number(ts); return isNaN(n) ? null : new Date(n * 1000); };
+        const gristToDate = (ts) => { if (ts == null || ts === '') return null; const n = Number(ts); return !Number.isFinite(n) || n <= 0 ? null : new Date(n * 1000); };
         const dateToGrist = (d) => d ? Math.floor(d.getTime() / 1000) : null;
         const formatDate = (d) => d ? new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }).format(d) : '-';
         const formatDateShort = (d) => d ? new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short' }).format(d) : '-';
@@ -1460,20 +1460,27 @@ const DEFAULTS_BY_VALUE = {};
         }
         function getTotalDays() {
             if (fitWindow) return fitWindow.days;
-            const cfg = VIEW_CONFIG[currentView];
-            if (cfg.unit === 'day') return cfg.days;
-            if (cfg.unit === 'week') return cfg.weeks * 7;
-            if (cfg.unit === 'month') return cfg.months * 30; // Approximation pour vue année
-            if (cfg.unit === 'quarter') return cfg.quarters * 91; // Approximation pour vue pluriannuelle
-            return cfg.days;
+            const start = getViewStartDate();
+            let end;
+            switch (currentView) {
+                case 'week': end = addDays(start, 7); break;
+                case 'month': end = new Date(start.getFullYear(), start.getMonth() + 1, 1); break;
+                case 'quarter': end = new Date(start.getFullYear(), start.getMonth() + 3, 1); break;
+                case 'semester': end = new Date(start.getFullYear(), start.getMonth() + 6, 1); break;
+                case 'year': end = new Date(start.getFullYear() + 1, 0, 1); break;
+                case 'multi': end = new Date(start.getFullYear() + 3, 0, 1); break;
+                default: end = new Date(start.getFullYear(), start.getMonth() + 1, 1);
+            }
+            return Math.max(1, getDaysDiff(start, end));
         }
         function getPixelsPerDay() {
             const cfg = VIEW_CONFIG[currentView];
             if (cfg.unit === 'day') return cfg.cellWidth;
             if (cfg.unit === 'week') return cfg.cellWidth / 7;
-            if (cfg.unit === 'month') return cfg.cellWidth / 30; // Approximation pour vue année
-            if (cfg.unit === 'quarter') return cfg.cellWidth / 91;
-            return cfg.cellWidth;
+            const start = getViewStartDate();
+            const days = getTotalDays();
+            const cells = cfg.unit === 'month' ? 12 : cfg.unit === 'quarter' ? cfg.quarters : 1;
+            return cfg.cellWidth * cells / Math.max(1, days);
         }
 
         // ═══════════════════════════════════════════════════════════════════════
